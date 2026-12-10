@@ -1,0 +1,22 @@
+
+# Large datasets and models (kept locally, not tracked)
+Data_and_AI/data/
+Data_and_AI/saved_models/
+*.keras
+*.csv
+*.pkl
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+
+# Python / environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db
+
