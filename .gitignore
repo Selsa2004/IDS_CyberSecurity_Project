@@ -1,10 +1,6 @@
 
 # Large datasets and models (kept locally, not tracked)
 Data_and_AI/data/
-Data_and_AI/saved_models/
-*.keras
-*.csv
-*.pkl
 
 # Notebook checkpoints
 .ipynb_checkpoints/

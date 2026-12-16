@@ -1,0 +1,37 @@
+{
+    "multiclass_34": [
+        {
+            "Model": "CNN (1D-Conv)",
+            "Accuracy": 0.758,
+            "Precision (weighted)": 0.7977,
+            "Recall (weighted)": 0.758,
+            "F1-Score (weighted)": 0.7558
+        },
+        {
+            "Model": "LSTM",
+            "Accuracy": 0.7063,
+            "Precision (weighted)": 0.7633,
+            "Recall (weighted)": 0.7063,
+            "F1-Score (weighted)": 0.7093
+        }
+    ],
+    "binary_benign_vs_attack": [
+        {
+            "Model": "CNN",
+            "accuracy": 0.9666,
+            "precision": 0.9882,
+            "recall": 0.977,
+            "f1_score": 0.9825
+        },
+        {
+            "Model": "LSTM",
+            "accuracy": 0.9576,
+            "precision": 0.9791,
+            "recall": 0.9768,
+            "f1_score": 0.9779
+        }
+    ],
+    "best_model_multiclass": "CNN (1D-Conv)",
+    "best_model_binary": "CNN",
+    "benign_class": "BenignTraffic"
+}

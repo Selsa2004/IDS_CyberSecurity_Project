@@ -1,0 +1,52 @@
+|--- Protocol Type <= 0.54
+|   |--- ICMP <= 1.60
+|   |   |--- fin_flag_number <= 4.94
+|   |   |   |--- Protocol Type <= 0.44
+|   |   |   |   |--- Magnitue <= -0.78
+|   |   |   |   |   |--- truncated branch of depth 18
+|   |   |   |   |--- Magnitue >  -0.78
+|   |   |   |   |   |--- truncated branch of depth 18
+|   |   |   |--- Protocol Type >  0.44
+|   |   |   |   |--- Min <= 0.05
+|   |   |   |   |   |--- truncated branch of depth 11
+|   |   |   |   |--- Min >  0.05
+|   |   |   |   |   |--- truncated branch of depth 10
+|   |   |--- fin_flag_number >  4.94
+|   |   |   |--- ack_flag_number <= 0.41
+|   |   |   |   |--- class: 9
+|   |   |   |--- ack_flag_number >  0.41
+|   |   |   |   |--- HTTP <= 1.45
+|   |   |   |   |   |--- truncated branch of depth 2
+|   |   |   |   |--- HTTP >  1.45
+|   |   |   |   |   |--- truncated branch of depth 2
+|   |--- ICMP >  1.60
+|   |   |--- Tot size <= -0.08
+|   |   |   |--- Duration <= 2.09
+|   |   |   |   |--- class: 6
+|   |   |   |--- Duration >  2.09
+|   |   |   |   |--- class: 21
+|   |   |--- Tot size >  -0.08
+|   |   |   |--- Tot size <= 0.45
+|   |   |   |   |--- class: 7
+|   |   |   |--- Tot size >  0.45
+|   |   |   |   |--- class: 7
+|--- Protocol Type >  0.54
+|   |--- IAT <= 0.01
+|   |   |--- Min <= 1.82
+|   |   |   |--- Number <= -0.13
+|   |   |   |   |--- class: 24
+|   |   |   |--- Number >  -0.13
+|   |   |   |   |--- IAT <= -0.25
+|   |   |   |   |   |--- class: 24
+|   |   |   |   |--- IAT >  -0.25
+|   |   |   |   |   |--- class: 24
+|   |   |--- Min >  1.82
+|   |   |   |--- class: 23
+|   |--- IAT >  0.01
+|   |   |--- IAT <= 0.20
+|   |   |   |--- class: 23
+|   |   |--- IAT >  0.20
+|   |   |   |--- IAT <= 0.39
+|   |   |   |   |--- class: 24
+|   |   |   |--- IAT >  0.39
+|   |   |   |   |--- class: 23

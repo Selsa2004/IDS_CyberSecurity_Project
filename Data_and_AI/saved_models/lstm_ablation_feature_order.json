@@ -1,0 +1,18 @@
+{
+    "experiment": "feature_order_permutation",
+    "original_order": {
+        "accuracy": 0.706310494626934,
+        "precision": 0.7632914388605279,
+        "recall": 0.706310494626934,
+        "f1_score": 0.7092989620695175
+    },
+    "permuted_order": {
+        "accuracy": 0.16191601249904733,
+        "precision": 0.17357136256664524,
+        "recall": 0.16191601249904733,
+        "f1_score": 0.13596336928259956
+    },
+    "delta_accuracy": 0.5443944821278867,
+    "delta_f1": 0.5733355927869179,
+    "interpretation": "LSTM est sensible à l'ordre des caractéristiques : il apprend donc des dépendances entre positions successives (feature-sequence learning). Cela confirme que le modèle exploite la structure séquentielle du vecteur d'entrée."
+}
