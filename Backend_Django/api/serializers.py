@@ -11,4 +11,3 @@ class PredictRequestSerializer(serializers.Serializer):
         child=serializers.FloatField(),
         allow_empty=False,
     )
-    

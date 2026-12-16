@@ -1,3 +1,6 @@
+# ============================================================
+# api/urls.py — Routage des endpoints de l'API
+# ============================================================
 from django.urls import path
 from . import views
 
