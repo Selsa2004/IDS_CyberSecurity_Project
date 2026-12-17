@@ -5,50 +5,11 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="d19398e3-31dd-47ee-9e79-a0180734d6c1" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.gitignore" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/Backend_Django.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/Backend_Django.iml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/admin.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/admin.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/apps.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/apps.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/misc.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/api/ml_model.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/ml_model.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/models.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/models.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/serializers.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/serializers.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/tests.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/tests.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/urls.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/urls.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/api/views.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/views.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core_project/asgi.py" beforeDir="false" afterPath="$PROJECT_DIR$/core_project/asgi.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core_project/settings.py" beforeDir="false" afterPath="$PROJECT_DIR$/core_project/settings.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core_project/urls.py" beforeDir="false" afterPath="$PROJECT_DIR$/core_project/urls.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core_project/wsgi.py" beforeDir="false" afterPath="$PROJECT_DIR$/core_project/wsgi.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/db.sqlite3" beforeDir="false" afterPath="$PROJECT_DIR$/db.sqlite3" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/manage.py" beforeDir="false" afterPath="$PROJECT_DIR$/manage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/requirements.txt" beforeDir="false" afterPath="$PROJECT_DIR$/requirements.txt" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Data_and_AI/notebooks/05_Decision_Tree_baseline.ipynb" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/notebooks/05_Decision_Tree_baseline.ipynb" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Data_and_AI/saved_models/dt_tree_structure.png" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/saved_models/dt_tree_structure.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/.gitignore" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/.oxlintrc.json" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/Tableau de bord cybersécurité IoT intelligent.png" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/index.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/package-lock.json" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/public/favicon.svg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/public/icons.svg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/App.css" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/App.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/App.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/api.js" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/assets/hero.png" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/assets/react.svg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/assets/vite.svg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/AlertBadge.jsx" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/MetricsChart.jsx" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/Navbar.jsx" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/Sidebar.jsx" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/index.css" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/index.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/main.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/main.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Dashboard.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Dashboard.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/History.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/History.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/vite.config.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/vite.config.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../file.txt" beforeDir="false" afterPath="$PROJECT_DIR$/../file.txt" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -107,5 +68,16 @@
       <updated>1797541247902</updated>
     </task>
     <servers />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
   </component>
 </project>
