@@ -1,3 +1,4 @@
 from django.contrib import admin
-
-# Register your models here.
+from .models import AnalysisRecord, Alert
+admin.site.register(AnalysisRecord)
+admin.site.register(Alert)

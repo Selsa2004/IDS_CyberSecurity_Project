@@ -1,75 +1,66 @@
-from django.shortcuts import render
-
-# Create your views here.
-from rest_framework.decorators import api_view
+from django.conf import settings
+from django.utils import timezone
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework import status
-import pandas as pd
-
-from .ml_model import get_all, predict_single, predict_batch
-from .serializers import PredictRequestSerializer
-
+from .models import AnalysisRecord, Alert
+from .serializers import AnalysisRecordSerializer, AlertSerializer
+from .ml_model import artifacts_status, predict_csv
 
 @api_view(["GET"])
 def health(request):
-    return Response({"status": "ok"})
-
+    return Response({"status":"ok", "service":"IDS CyberSecurity API", "timestamp":timezone.now(), "artifacts":artifacts_status()})
 
 @api_view(["GET"])
-def model_info(request):
-    data = get_all()
-    return Response({
-        "metrics": {
-            "cnn":  data["metrics_cnn"],
-            "lstm": data["metrics_lstm"],
-            "dt":   data["metrics_dt"],
-        },
-        "comparison": data["comparison"],
-        "num_classes": len(data["encoder"].classes_),
-        "classes": [str(c) for c in data["encoder"].classes_],
-        "benign_class": str(data["encoder"].classes_[data["benign_idx"]]),
-    })
+def dashboard(request):
+    records = AnalysisRecord.objects.all()
+    total = sum(r.total_flows for r in records)
+    attacks = sum(r.attack_flows for r in records)
+    benign = sum(r.benign_flows for r in records)
+    alerts = Alert.objects.filter(is_resolved=False).count()
+    return Response({"total_flows":total, "attacks_detected":attacks, "benign_traffic":benign,
+                     "detection_rate":round(attacks/total*100,2) if total else 0,
+                     "active_alerts":alerts, "data_source":"database", "is_demo": total == 0})
 
+@api_view(["GET"])
+def models_list(request):
+    artifacts = artifacts_status()
+    items = [{"id":"cnn","name":"CNN","type":"Deep Learning","available":artifacts["model_cnn"]},
+             {"id":"lstm","name":"LSTM","type":"Deep Learning","available":artifacts["model_lstm"]},
+             {"id":"decision_tree","name":"Decision Tree","type":"Machine Learning","available":artifacts["model_decision_tree"]}]
+    return Response({"models":items,"artifacts_ready":all(artifacts.values()),"artifacts":artifacts})
+
+@api_view(["GET"])
+def alerts_list(request):
+    qs = Alert.objects.all()[:100]
+    return Response(AlertSerializer(qs, many=True).data)
+
+@api_view(["GET"])
+def history_list(request):
+    qs = AnalysisRecord.objects.all()[:100]
+    return Response(AnalysisRecordSerializer(qs, many=True).data)
 
 @api_view(["POST"])
+@parser_classes([MultiPartParser, FormParser])
 def predict(request):
-    serializer = PredictRequestSerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    uploaded = request.FILES.get("file")
+    model_key = request.data.get("model", "cnn")
+    if not uploaded:
+        return Response({"error":"Please attach a CSV file using the 'file' field."}, status=status.HTTP_400_BAD_REQUEST)
+    if not uploaded.name.lower().endswith(".csv"):
+        return Response({"error":"Only CSV files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
+    if uploaded.size > settings.MAX_UPLOAD_SIZE:
+        return Response({"error":"File exceeds the 50 MB upload limit."}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+    if model_key not in {"cnn","lstm","decision_tree"}:
+        return Response({"error":"Unknown model. Choose cnn, lstm or decision_tree."}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        result = predict_single(
-            serializer.validated_data["features"],
-            model_name=serializer.validated_data["model"],
-        )
+        result = predict_csv(uploaded, model_key)
+        record = AnalysisRecord.objects.create(model_name=model_key, filename=uploaded.name,
+            total_flows=result["total_flows"], benign_flows=result["benign_flows"],
+            attack_flows=result["attack_flows"], detection_rate=result["detection_rate"])
+        result["analysis_id"] = record.id
+        result["model"] = model_key
         return Response(result)
-    except ValueError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        return Response({"error": f"Erreur interne: {e}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-
-@api_view(["POST"])
-def predict_batch_view(request):
-    try:
-        if "file" not in request.FILES:
-            return Response(
-                {"error": "Fichier CSV manquant (clé 'file')"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        model_name = request.data.get("model", "cnn")
-        df = pd.read_csv(request.FILES["file"])
-        result = predict_batch(df, model_name=model_name)
-        n = len(result["predictions_id"])
-        n_attack = int(sum(result["is_attack"]))
-        return Response({
-            "model": model_name,
-            "total": n,
-            "attack_count": n_attack,
-            "benign_count": n - n_attack,
-            "results": result,
-        })
-    except ValueError as e:
-        return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-    except Exception as e:
-        return Response({"error": f"Erreur interne: {e}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-    
+    except (ValueError, RuntimeError) as exc:
+        return Response({"error":str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)

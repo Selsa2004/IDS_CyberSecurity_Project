@@ -1,16 +1,32 @@
-# React + Vite
+# Sentinel IDS — React Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Dark cybersecurity dashboard for an IoT intrusion detection academic project.
 
-Currently, two official plugins are available:
+## Requirements
+- Node.js 20.19+ or 22.12+
+- npm
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Install and run
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
+Open http://localhost:5173
 
-## React Compiler
+## Build for production
+```bash
+npm run build
+npm run preview
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Backend integration
+Set `VITE_API_URL` in `.env` (default: `http://127.0.0.1:8000/api`). The API service in `src/services/api.js` expects:
+- `GET /health/`
+- `GET /dashboard/`
+- `GET /models/`
+- `GET /alerts/`
+- `GET /history/`
+- `POST /predict/` with multipart fields `file` and `model`
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+The dashboard and alert examples currently use clearly labeled illustrative data. They are not real predictions. Connect Django endpoints before presenting measured metrics.

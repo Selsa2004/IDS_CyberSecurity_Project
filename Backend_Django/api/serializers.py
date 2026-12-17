@@ -1,13 +1,10 @@
-# ============================================================
-# api/serializers.py — Validation des entrées REST
-# ============================================================
 from rest_framework import serializers
-
-
-class PredictRequestSerializer(serializers.Serializer):
-    """Corps attendu pour POST /api/predict/."""
-    model = serializers.ChoiceField(choices=["cnn", "lstm"], default="cnn")
-    features = serializers.DictField(
-        child=serializers.FloatField(),
-        allow_empty=False,
-    )
+from .models import AnalysisRecord, Alert
+class AnalysisRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AnalysisRecord
+        fields = "__all__"
+class AlertSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Alert
+        fields = "__all__"
