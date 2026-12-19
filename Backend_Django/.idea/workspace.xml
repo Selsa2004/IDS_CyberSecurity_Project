@@ -6,45 +6,7 @@
   <component name="ChangeListManager">
     <list default="true" id="d19398e3-31dd-47ee-9e79-a0180734d6c1" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/ml_model.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/ml_model.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/views.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/views.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/core_project/settings.py" beforeDir="false" afterPath="$PROJECT_DIR$/core_project/settings.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/db.sqlite3" beforeDir="false" afterPath="$PROJECT_DIR$/db.sqlite3" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/.env" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/.env" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/README.md" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/_metadata.json" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/_metadata.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/chunk-2YIMICFJ.js" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/chunk-2YIMICFJ.js.map" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/chunk-SVG7M4VJ.js" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/chunk-SVG7M4VJ.js.map" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/lucide-react.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/lucide-react.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/lucide-react.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/lucide-react.js.map" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-dom.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-dom.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-dom_client.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-dom_client.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-dom_client.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-dom_client.js.map" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-router-dom.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-router-dom.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-router-dom.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react-router-dom.js.map" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-dev-runtime.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-dev-runtime.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-dev-runtime.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-dev-runtime.js.map" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-runtime.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-runtime.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-runtime.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/react_jsx-runtime.js.map" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/recharts.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/recharts.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/recharts.js.map" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/node_modules/.vite/deps/recharts.js.map" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/dashboard/AttackDistribution.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/dashboard/AttackDistribution.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/dashboard/RecentAlerts.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/dashboard/RecentAlerts.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/dashboard/TrafficChart.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/dashboard/TrafficChart.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Navbar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Navbar.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Sidebar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Sidebar.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/index.css" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/index.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Alerts.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Alerts.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Dashboard.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Dashboard.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Detection.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Detection.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/History.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/History.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Models.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Models.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Settings.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Settings.jsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/services/api.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/services/api.js" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Frontend_React/vite.config.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/vite.config.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
