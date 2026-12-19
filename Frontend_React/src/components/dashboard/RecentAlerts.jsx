@@ -1,3 +1,28 @@
-import { ArrowUpRight } from 'lucide-react'
-const alerts=[['DDoS UDP Flood','192.168.1.105','Critical','2 min ago'],['Port Scanning','10.0.0.24','Medium','14 min ago'],['Mirai Botnet Activity','172.16.0.8','High','38 min ago'],['Suspicious Payload','192.168.1.77','Low','1 hr ago']]
-export default function RecentAlerts(){return <div className="table-scroll"><table className="data-table"><thead><tr><th>THREAT</th><th>SOURCE IP</th><th>SEVERITY</th><th>DETECTED</th></tr></thead><tbody>{alerts.map(a=><tr key={a[0]}><td><span className="threat-name"><span className="threat-indicator"/>{a[0]}</span></td><td className="ip-cell">{a[1]}</td><td><span className={`severity ${a[2].toLowerCase()}`}>{a[2]}</span></td><td className="time-cell">{a[3]}</td></tr>)}</tbody></table><div className="table-footer"><span>Showing 4 sample alerts</span><a href="/alerts">View all alerts <ArrowUpRight size={13}/></a></div></div>}
+import { Link } from 'react-router-dom'
+
+const formatDate = (value) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
+}
+
+export default function RecentAlerts({ alerts = [], loading = false }) {
+  if (loading) return <div className="no-results">Loading recent alerts…</div>
+  if (!alerts.length) return <div className="no-results">No alerts are currently available.</div>
+
+  return <div className="table-scroll">
+    <table className="data-table">
+      <thead><tr><th>THREAT</th><th>SOURCE</th><th>SEVERITY</th><th>DETECTED</th></tr></thead>
+      <tbody>{alerts.map((alert, index) => {
+        const severity = String(alert.severity || 'unknown').toLowerCase()
+        return <tr key={alert.id ?? `${alert.attack_type}-${index}`}>
+          <td><span className="threat-name"><span className="threat-indicator"/>{alert.attack_type || alert.description || 'Unspecified threat'}</span></td>
+          <td className="ip-cell">{alert.source || '—'}</td>
+          <td><span className={`severity ${['critical', 'high', 'medium', 'low'].includes(severity) ? severity : 'medium'}`}>{alert.severity || 'Unknown'}</span></td>
+          <td className="time-cell">{formatDate(alert.created_at)}</td>
+        </tr>
+      })}</tbody>
+    </table>
+    <div className="table-footer"><span>Showing {alerts.length} latest alerts</span><Link to="/alerts">View all alerts ↗</Link></div>
+  </div>
+}

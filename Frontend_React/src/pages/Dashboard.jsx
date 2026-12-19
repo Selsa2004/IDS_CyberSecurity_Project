@@ -1,7 +1,82 @@
-import { Activity, ShieldAlert, ShieldCheck, Target, ArrowUpRight, Radar, Clock3 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Activity, ShieldAlert, ShieldCheck, Target, Radar, RefreshCw } from 'lucide-react'
 import SectionHeader from '../components/common/SectionHeader'
 import StatCard from '../components/common/StatCard'
 import TrafficChart from '../components/dashboard/TrafficChart'
 import AttackDistribution from '../components/dashboard/AttackDistribution'
 import RecentAlerts from '../components/dashboard/RecentAlerts'
-export default function Dashboard(){return <><SectionHeader eyebrow="COMMAND CENTER / OVERVIEW" title="Security overview" description="Monitor IoT network activity and inspect detected threats across your environment." action={<button className="button button-primary" onClick={()=>window.location.href='/detection'}><Radar size={16}/> Run analysis</button>}/><div className="demo-banner"><span className="demo-icon"><Activity size={16}/></span><div><strong>Preview environment</strong><span>Dashboard values are sample data while the Django API and trained models are being connected.</span></div><span className="demo-tag">DEMO</span></div><div className="stats-grid"><StatCard label="Total network flows" value="24,891" change="12.8%" positive icon={Activity} accent="cyan" footnote="vs. previous period"/><StatCard label="Threats detected" value="1,284" change="8.4%" positive={false} icon={ShieldAlert} accent="red" footnote="vs. previous period"/><StatCard label="Benign traffic" value="94.8%" change="2.1%" positive icon={ShieldCheck} accent="green" footnote="of analyzed flows"/><StatCard label="Detection accuracy" value="98.2%" change="0.6%" positive icon={Target} accent="purple" footnote="sample metric only"/></div><div className="dashboard-grid"><section className="panel traffic-panel"><div className="panel-heading"><div><h2>Network traffic analysis</h2><p>Traffic volume over the last 24 hours</p></div><div className="panel-select">Last 24 hours <span>⌄</span></div></div><TrafficChart/></section><section className="panel distribution-panel"><div className="panel-heading"><div><h2>Attack distribution</h2><p>Breakdown by threat category</p></div><span className="panel-kebab">···</span></div><AttackDistribution/></section></div><section className="panel alerts-panel"><div className="panel-heading"><div><h2>Recent security alerts</h2><p>Latest suspicious activity detected by the system</p></div><a className="text-link" href="/alerts">View all <ArrowUpRight size={14}/></a></div><RecentAlerts/></section><div className="bottom-info"><div><Clock3 size={14}/> Last dashboard refresh: just now</div><span>Data shown for interface preview only</span></div></>}
+import { getDashboard, getAlerts, getList, getResponseData } from '../services/api'
+
+const number = (value) => Number(value ?? 0).toLocaleString()
+const percent = (value) => `${Number(value ?? 0).toFixed(1)}%`
+
+export default function Dashboard() {
+  const [stats, setStats] = useState(null)
+  const [alerts, setAlerts] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const loadDashboard = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [dashboardResponse, alertsResponse] = await Promise.all([
+        getDashboard(),
+        getAlerts(),
+      ])
+      setStats(getResponseData(dashboardResponse))
+      const alertPayload = getResponseData(alertsResponse)
+      setAlerts(getList(alertPayload, ['alerts']).slice(0, 5))
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Unable to load dashboard data.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { loadDashboard() }, [])
+
+  const total = Number(stats?.total_flows ?? 0)
+  const attacks = Number(stats?.attacks_detected ?? 0)
+  const benign = Number(stats?.benign_traffic ?? 0)
+
+  return <>
+    <SectionHeader
+      eyebrow="COMMAND CENTER / OVERVIEW"
+      title="Security overview"
+      description="Live summary of analyses saved by the IoT intrusion detection system."
+      action={<button className="button button-primary" onClick={() => { window.location.href = '/detection' }}><Radar size={16}/> Run analysis</button>}
+    />
+
+    {error && <div className="notice-card"><ShieldAlert size={17}/><span>Could not load live data: {error} <button className="inline-retry" onClick={loadDashboard}>Retry</button></span></div>}
+
+    <div className="dashboard-status-row">
+      <span className={`status-chip ${stats ? 'active-chip' : 'pending'}`}>{loading ? 'Loading API data…' : stats?.data_source === 'database' ? 'DATABASE CONNECTED' : 'API RESPONSE RECEIVED'}</span>
+      <button className="refresh-button" onClick={loadDashboard} disabled={loading}><RefreshCw size={14}/> Refresh</button>
+    </div>
+
+    <div className="stats-grid">
+      <StatCard label="Total analyzed flows" value={loading ? '—' : number(total)} icon={Activity} accent="cyan" footnote="Saved analysis records"/>
+      <StatCard label="Flows classified as attacks" value={loading ? '—' : number(attacks)} icon={ShieldAlert} accent="red" footnote="Predicted attack flows"/>
+      <StatCard label="Flows classified as benign" value={loading ? '—' : number(benign)} icon={ShieldCheck} accent="green" footnote="Predicted benign flows"/>
+      <StatCard label="Attack classification rate" value={loading ? '—' : percent(stats?.detection_rate)} icon={Target} accent="purple" footnote="Not model accuracy"/>
+    </div>
+
+    <div className="dashboard-grid">
+      <section className="panel traffic-panel">
+        <div className="panel-heading"><div><h2>Analyzed traffic composition</h2><p>Aggregate flows from stored analyses</p></div></div>
+        <TrafficChart benign={benign} attacks={attacks} loading={loading}/>
+      </section>
+      <section className="panel distribution-panel">
+        <div className="panel-heading"><div><h2>Traffic classification</h2><p>Benign versus attack predictions</p></div></div>
+        <AttackDistribution benign={benign} attacks={attacks} loading={loading}/>
+      </section>
+    </div>
+
+    <section className="panel alerts-panel">
+      <div className="panel-heading"><div><h2>Recent security alerts</h2><p>Latest alerts returned by the Django API</p></div><a className="text-link" href="/alerts">View all ↗</a></div>
+      <RecentAlerts alerts={alerts} loading={loading}/>
+    </section>
+    <p className="page-footnote">The attack classification rate is the share of flows predicted as attacks. It is not Accuracy, Precision, Recall or F1-score.</p>
+  </>
+}

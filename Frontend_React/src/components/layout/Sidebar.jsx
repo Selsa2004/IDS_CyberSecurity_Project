@@ -4,7 +4,7 @@ const links = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/detection', label: 'Traffic Detection', icon: ScanSearch },
   { to: '/models', label: 'AI Models', icon: BrainCircuit },
-  { to: '/alerts', label: 'Security Alerts', icon: Bell, count: '4' },
+  { to: '/alerts', label: 'Security Alerts', icon: Bell },
   { to: '/history', label: 'Analysis History', icon: History },
 ]
 export default function Sidebar() {

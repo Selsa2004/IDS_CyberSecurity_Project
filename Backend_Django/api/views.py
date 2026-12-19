@@ -81,7 +81,9 @@ def predict(request):
     if not uploaded.name.lower().endswith(".csv"):
         return Response({"error": "Only CSV files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
     if uploaded.size > settings.MAX_UPLOAD_SIZE:
-        return Response({"error": "File exceeds the 50 MB upload limit."}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        max_size_mb = settings.MAX_UPLOAD_SIZE // (1024 * 1024)
+
+        return Response({"error": (f"File exceeds the {max_size_mb} MB upload limit.")},status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
     if model_key not in {"cnn", "lstm", "decision_tree"}:
         return Response({"error": "Choose cnn, lstm or decision_tree."}, status=status.HTTP_400_BAD_REQUEST)
 

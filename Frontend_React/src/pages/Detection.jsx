@@ -1,4 +1,130 @@
 import { useState } from 'react'
-import { UploadCloud, FileSpreadsheet, ShieldCheck, Play, X, Info } from 'lucide-react'
+import { UploadCloud, FileSpreadsheet, ShieldCheck, Play, X, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
 import SectionHeader from '../components/common/SectionHeader'
-export default function Detection(){const [file,setFile]=useState(null);const [model,setModel]=useState('CNN');const [drag,setDrag]=useState(false);const [message,setMessage]=useState('');const choose=f=>{if(f){setFile(f);setMessage('')}};return <><SectionHeader eyebrow="ANALYSIS / TRAFFIC DETECTION" title="Traffic detection" description="Upload a prepared network-flow CSV file and select a trained model to analyze traffic."/><div className="notice-card"><Info size={17}/><span>CSV analysis mode: this page is prepared for offline dataset analysis. Live packet capture is not configured.</span></div><div className="detection-grid"><section className="panel detection-panel"><div className="panel-heading"><div><h2>Upload traffic dataset</h2><p>Select a CSV file containing network-flow features.</p></div><span className="step-number">01</span></div><label className={`upload-zone ${drag?'dragging':''}`} onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)} onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files?.[0])}}><input type="file" accept=".csv,text/csv" onChange={e=>choose(e.target.files?.[0])}/>{file?<><div className="upload-icon success-upload"><FileSpreadsheet size={25}/></div><strong>{file.name}</strong><span>{(file.size/1024/1024).toFixed(2)} MB · Ready for analysis</span><button type="button" className="remove-file" onClick={e=>{e.preventDefault();setFile(null)}}><X size={14}/> Remove file</button></>:<><div className="upload-icon"><UploadCloud size={27}/></div><strong>Drag & drop your CSV file here</strong><span>or <b>browse files</b> from your computer</span><small>Supported format: .CSV · Maximum size depends on server configuration</small></>}</label><div className="field-label">SELECT DETECTION MODEL</div><div className="model-options">{['CNN','LSTM','Decision Tree'].map((m,i)=><button key={m} className={`model-option ${model===m?'selected':''}`} onClick={()=>setModel(m)}><span className="model-radio"/><span><strong>{m}</strong><small>{i===0?'Convolutional neural network':i===1?'Long short-term memory':'Tree-based classifier'}</small></span><em>{i===2?'DT':m}</em></button>)}</div><button className="button button-primary analyze-button" disabled={!file} onClick={()=>setMessage('The frontend is ready. Connect the Django /api/predict/ endpoint and trained model files to run real predictions.')}><Play size={16} fill="currentColor"/> Analyze traffic</button>{message&&<div className="inline-message"><Info size={16}/>{message}</div>}</section><aside className="panel requirements-panel"><div className="panel-heading"><div><h2>Input requirements</h2><p>Before starting an analysis</p></div></div><ul className="requirements-list"><li><ShieldCheck size={17}/><span>CSV file must contain the same 46 features used during model training.</span></li><li><ShieldCheck size={17}/><span>Column names and order must match <code>feature_columns.pkl</code>.</span></li><li><ShieldCheck size={17}/><span>Do not include the target label unless the API is designed to handle it.</span></li><li><ShieldCheck size={17}/><span>Preprocessing must use the saved scaler and encoder artifacts.</span></li></ul><div className="requirements-note"><strong>Important</strong><p>Do not scale already processed data a second time. The backend should apply the saved preprocessing pipeline exactly once.</p></div></aside></div></>}
+import { predictTraffic, getResponseData } from '../services/api'
+
+const modelOptions = [
+  { value: 'cnn', label: 'CNN', detail: 'Convolutional neural network', short: 'CNN' },
+  { value: 'lstm', label: 'LSTM', detail: 'Long short-term memory', short: 'LSTM' },
+  { value: 'decision_tree', label: 'Decision Tree', detail: 'Tree-based classifier', short: 'DT' },
+]
+
+const formatNumber = value => Number(value ?? 0).toLocaleString()
+
+export default function Detection() {
+  const [file, setFile] = useState(null)
+  const [model, setModel] = useState('cnn')
+  const [drag, setDrag] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState(null)
+
+  const chooseFile = selected => {
+    if (!selected) return
+    if (!selected.name.toLowerCase().endsWith('.csv')) {
+      setError('Please select a CSV file.')
+      return
+    }
+    setFile(selected)
+    setError('')
+    setResult(null)
+  }
+
+  const runAnalysis = async () => {
+    if (!file || loading) return
+    setLoading(true)
+    setError('')
+    setResult(null)
+    try {
+      const response = await predictTraffic(file, model)
+      setResult(getResponseData(response))
+    } catch (err) {
+      const data = err.response?.data
+      const detail = data?.error || data?.detail || data?.message
+      setError(typeof detail === 'string' ? detail : JSON.stringify(detail || err.message))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const distribution = result?.class_distribution
+  const predictionRows = Array.isArray(result?.predictions) ? result.predictions.slice(0, 12) : []
+
+  return <>
+    <SectionHeader eyebrow="ANALYSIS / TRAFFIC DETECTION" title="Traffic detection" description="Upload a prepared CICIoT2023 network-flow CSV file and run one of the trained models."/>
+    <div className="notice-card"><Info size={17}/><span>This workflow analyzes an uploaded CSV file. It does not capture live network packets.</span></div>
+
+    <div className="detection-grid">
+      <section className="panel detection-panel">
+        <div className="panel-heading"><div><h2>Upload traffic dataset</h2><p>Select a CSV file containing the network-flow features.</p></div><span className="step-number">01</span></div>
+        <label className={`upload-zone ${drag ? 'dragging' : ''}`}
+          onDragOver={event => { event.preventDefault(); setDrag(true) }}
+          onDragLeave={() => setDrag(false)}
+          onDrop={event => { event.preventDefault(); setDrag(false); chooseFile(event.dataTransfer.files?.[0]) }}>
+          <input type="file" accept=".csv,text/csv" onChange={event => chooseFile(event.target.files?.[0])}/>
+          {file ? <>
+            <div className="upload-icon success-upload"><FileSpreadsheet size={25}/></div>
+            <strong>{file.name}</strong>
+            <span>{(file.size / 1024 / 1024).toFixed(2)} MB · Ready for analysis</span>
+            <button type="button" className="remove-file" onClick={event => { event.preventDefault(); event.stopPropagation(); setFile(null); setResult(null); setError('') }}><X size={14}/> Remove file</button>
+          </> : <>
+            <div className="upload-icon"><UploadCloud size={27}/></div>
+            <strong>Drag & drop your CSV file here</strong>
+            <span>or <b>browse files</b> from your computer</span>
+            <small>Supported format: .CSV</small>
+          </>}
+        </label>
+
+        <div className="field-label">SELECT DETECTION MODEL</div>
+        <div className="model-options">
+          {modelOptions.map(option => <button type="button" key={option.value} className={`model-option ${model === option.value ? 'selected' : ''}`} onClick={() => setModel(option.value)} disabled={loading}>
+            <span className="model-radio"/>
+            <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+            <em>{option.short}</em>
+          </button>)}
+        </div>
+        <button className="button button-primary analyze-button" disabled={!file || loading} onClick={runAnalysis}>
+          <Play size={16} fill="currentColor"/> {loading ? 'Analyzing dataset…' : 'Analyze traffic'}
+        </button>
+        {error && <div className="inline-message error-message"><AlertTriangle size={16}/>{error}</div>}
+      </section>
+
+      <aside className="panel requirements-panel">
+        <div className="panel-heading"><div><h2>Input requirements</h2><p>Before starting an analysis</p></div></div>
+        <ul className="requirements-list">
+          <li><ShieldCheck size={17}/><span>CSV must contain the same 46 input features used during model training.</span></li>
+          <li><ShieldCheck size={17}/><span>Feature names and order must match <code>feature_columns.pkl</code>.</span></li>
+          <li><ShieldCheck size={17}/><span>The target <code>label</code> column may be present; the backend removes it before prediction.</span></li>
+          <li><ShieldCheck size={17}/><span>The backend applies the saved preprocessing artifacts once.</span></li>
+        </ul>
+        <div className="requirements-note"><strong>Important</strong><p>Upload the raw feature values expected by the backend. Do not apply the scaler a second time before uploading.</p></div>
+      </aside>
+    </div>
+
+    {result && <section className="panel prediction-result">
+      <div className="panel-heading"><div><h2><CheckCircle2 size={16}/> Analysis completed</h2><p>Prediction summary returned by Django.</p></div><span className="status-chip active-chip">SAVED</span></div>
+      <div className="result-stats">
+        <div><small>Total flows</small><strong>{formatNumber(result.total_flows)}</strong></div>
+        <div><small>Attack flows</small><strong>{formatNumber(result.attack_flows)}</strong></div>
+        <div><small>Benign flows</small><strong>{formatNumber(result.benign_flows)}</strong></div>
+        <div><small>Attack classification rate</small><strong>{Number(result.detection_rate ?? 0).toFixed(1)}%</strong></div>
+      </div>
+      <p className="page-footnote">Analysis ID: {result.analysis_id ?? 'Not returned'} · Model: {result.model || model}</p>
+      {result.note && <div className="notice-card">{result.note}</div>}
+      {distribution && <div className="distribution-legend result-distribution">
+        {Object.entries(distribution).map(([key, value]) => <div className="distribution-row" key={key}><span>{key}</span><strong>{typeof value === 'number' ? formatNumber(value) : String(value)}</strong></div>)}
+      </div>}
+      {predictionRows.length > 0 && <div className="table-scroll">
+        <h3 className="result-table-title">Prediction preview (first {predictionRows.length} rows)</h3>
+        <table className="data-table"><thead><tr><th>ROW</th><th>PREDICTION</th><th>CONFIDENCE</th></tr></thead>
+          <tbody>{predictionRows.map((row, index) => {
+            const prediction = typeof row === 'object' && row !== null ? (row.prediction ?? row.label ?? row.predicted_class ?? JSON.stringify(row)) : row
+            const confidence = typeof row === 'object' && row !== null ? (row.confidence ?? row.probability) : null
+            return <tr key={index}><td>{index + 1}</td><td>{String(prediction)}</td><td>{confidence == null ? '—' : String(confidence)}</td></tr>
+          })}</tbody>
+        </table>
+        <p className="page-footnote">Confidence values are displayed as returned by the model; they should not automatically be interpreted as calibrated probabilities.</p>
+      </div>}
+    </section>}
+  </>
+}
