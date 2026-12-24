@@ -1,0 +1,37 @@
+{
+    "model_name": "1D-CNN",
+    "dataset": "CICIoT2023",
+    "num_features": 46,
+    "num_classes": 34,
+    "input_shape_per_sample": [
+        46,
+        1
+    ],
+    "train_samples": 129864,
+    "validation_samples": 1164429,
+    "test_samples": 1176851,
+    "batch_size": 256,
+    "maximum_epochs": 50,
+    "learning_rate": 0.001,
+    "class_weighting": true,
+    "smote": false,
+    "best_model_path": "..\\saved_models\\best_cnn_model.keras",
+    "validation_metrics": {
+        "accuracy": 0.796800835430928,
+        "macro_precision": 0.5431768271141619,
+        "macro_recall": 0.6322927921476441,
+        "macro_f1": 0.5322995284028439,
+        "weighted_precision": 0.8088789296035577,
+        "weighted_recall": 0.796800835430928,
+        "weighted_f1": 0.7841750810141652
+    },
+    "test_metrics": {
+        "accuracy": 0.7952468069449743,
+        "macro_precision": 0.5405746223821043,
+        "macro_recall": 0.6262219828592065,
+        "macro_f1": 0.5294381771060764,
+        "weighted_precision": 0.8076018900945369,
+        "weighted_recall": 0.7952468069449743,
+        "weighted_f1": 0.7825900109073235
+    }
+}
