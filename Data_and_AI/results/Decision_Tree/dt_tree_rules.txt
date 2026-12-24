@@ -1,0 +1,82 @@
+|--- Protocol Type <= 0.63
+|   |--- fin_flag_number <= 2.39
+|   |   |--- ICMP <= 1.60
+|   |   |   |--- Protocol Type <= 0.44
+|   |   |   |   |--- Magnitue <= -0.78
+|   |   |   |   |   |--- psh_flag_number <= 2.01
+|   |   |   |   |   |   |--- truncated branch of depth 15
+|   |   |   |   |   |--- psh_flag_number >  2.01
+|   |   |   |   |   |   |--- class: 8
+|   |   |   |   |--- Magnitue >  -0.78
+|   |   |   |   |   |--- IAT <= 1.96
+|   |   |   |   |   |   |--- truncated branch of depth 15
+|   |   |   |   |   |--- IAT >  1.96
+|   |   |   |   |   |   |--- truncated branch of depth 3
+|   |   |   |--- Protocol Type >  0.44
+|   |   |   |   |--- Min <= 0.06
+|   |   |   |   |   |--- IAT <= -0.01
+|   |   |   |   |   |   |--- truncated branch of depth 12
+|   |   |   |   |   |--- IAT >  -0.01
+|   |   |   |   |   |   |--- truncated branch of depth 8
+|   |   |   |   |--- Min >  0.06
+|   |   |   |   |   |--- AVG <= 0.67
+|   |   |   |   |   |   |--- truncated branch of depth 6
+|   |   |   |   |   |--- AVG >  0.67
+|   |   |   |   |   |   |--- truncated branch of depth 11
+|   |   |--- ICMP >  1.60
+|   |   |   |--- AVG <= 0.06
+|   |   |   |   |--- Duration <= 2.06
+|   |   |   |   |   |--- AVG <= -0.62
+|   |   |   |   |   |   |--- class: 6
+|   |   |   |   |   |--- AVG >  -0.62
+|   |   |   |   |   |   |--- class: 6
+|   |   |   |   |--- Duration >  2.06
+|   |   |   |   |   |--- class: 21
+|   |   |   |--- AVG >  0.06
+|   |   |   |   |--- ack_count <= -0.31
+|   |   |   |   |   |--- class: 7
+|   |   |   |   |--- ack_count >  -0.31
+|   |   |   |   |   |--- class: 7
+|   |--- fin_flag_number >  2.39
+|   |   |--- ack_flag_number <= 0.42
+|   |   |   |--- class: 9
+|   |   |--- ack_flag_number >  0.42
+|   |   |   |--- Tot size <= -0.53
+|   |   |   |   |--- Rate <= -0.08
+|   |   |   |   |   |--- class: 11
+|   |   |   |   |--- Rate >  -0.08
+|   |   |   |   |   |--- class: 27
+|   |   |   |--- Tot size >  -0.53
+|   |   |   |   |--- AVG <= -0.08
+|   |   |   |   |   |--- class: 5
+|   |   |   |   |--- AVG >  -0.08
+|   |   |   |   |   |--- class: 5
+|--- Protocol Type >  0.63
+|   |--- IAT <= 0.01
+|   |   |--- Min <= 1.76
+|   |   |   |--- Number <= -0.05
+|   |   |   |   |--- Protocol Type <= 3.20
+|   |   |   |   |   |--- class: 23
+|   |   |   |   |--- Protocol Type >  3.20
+|   |   |   |   |   |--- class: 24
+|   |   |   |--- Number >  -0.05
+|   |   |   |   |--- class: 24
+|   |   |--- Min >  1.76
+|   |   |   |--- Weight <= -0.21
+|   |   |   |   |--- class: 23
+|   |   |   |--- Weight >  -0.21
+|   |   |   |   |--- class: 23
+|   |--- IAT >  0.01
+|   |   |--- IAT <= 0.20
+|   |   |   |--- class: 23
+|   |   |--- IAT >  0.20
+|   |   |   |--- IAT <= 0.40
+|   |   |   |   |--- Std <= -0.56
+|   |   |   |   |   |--- class: 24
+|   |   |   |   |--- Std >  -0.56
+|   |   |   |   |   |--- class: 24
+|   |   |   |--- IAT >  0.40
+|   |   |   |   |--- Covariance <= -0.24
+|   |   |   |   |   |--- class: 23
+|   |   |   |   |--- Covariance >  -0.24
+|   |   |   |   |   |--- class: 23

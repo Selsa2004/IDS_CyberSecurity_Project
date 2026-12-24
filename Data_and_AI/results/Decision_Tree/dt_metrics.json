@@ -1,0 +1,50 @@
+{
+    "model_name": "Decision Tree",
+    "dataset": "CICIoT2023",
+    "number_of_features": 46,
+    "number_of_classes": 34,
+    "training_samples": 129864,
+    "validation_samples": 1164429,
+    "test_samples": 1176851,
+    "preprocessing": {
+        "scaling": "Applied during preprocessing",
+        "smote": false,
+        "class_weighting": "balanced"
+    },
+    "hyperparameters": {
+        "criterion": "gini",
+        "max_depth": 20,
+        "min_samples_split": 20,
+        "min_samples_leaf": 10,
+        "class_weight": "balanced",
+        "random_state": 42
+    },
+    "tree_information": {
+        "actual_depth": 20,
+        "number_of_nodes": 539,
+        "number_of_leaves": 270
+    },
+    "validation_metrics": {
+        "accuracy": 0.9863160398787733,
+        "macro_precision": 0.8301813643313956,
+        "macro_recall": 0.8558551984481071,
+        "macro_f1": 0.8063774992891692,
+        "weighted_precision": 0.9949079377755334,
+        "weighted_recall": 0.9863160398787733,
+        "weighted_f1": 0.9900395640854653,
+        "samples": 1164429.0,
+        "inference_time_seconds": 5.773259401321411
+    },
+    "test_metrics": {
+        "accuracy": 0.9862548444960322,
+        "macro_precision": 0.8267853572151544,
+        "macro_recall": 0.8535527363135176,
+        "macro_f1": 0.8044882835982973,
+        "weighted_precision": 0.9949422501457483,
+        "weighted_recall": 0.9862548444960322,
+        "weighted_f1": 0.9900231960033687,
+        "samples": 1176851.0,
+        "inference_time_seconds": 5.769979238510132
+    },
+    "methodological_note": "The Decision Tree model was trained using the sampled training dataset. Class weighting was used to address class imbalance. Hyperparameter selection was based on validation Macro-F1. The independent test dataset was used only for final evaluation."
+}

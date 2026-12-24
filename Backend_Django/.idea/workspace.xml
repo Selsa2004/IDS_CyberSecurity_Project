@@ -5,8 +5,7 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="d19398e3-31dd-47ee-9e79-a0180734d6c1" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_cnn_checkpoint.keras" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_cnn_checkpoint.keras" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_cnn_model.keras" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_cnn_model.keras" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_lstm_checkpoint.keras" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_lstm_checkpoint.keras" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

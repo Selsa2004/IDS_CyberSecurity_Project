@@ -1,0 +1,47 @@
+{
+    "model_name": "LSTM",
+    "architecture": {
+        "input_shape": [
+            46,
+            1
+        ],
+        "lstm_1_units": 64,
+        "lstm_2_units": 32,
+        "dense_units": 64,
+        "output_classes": 34,
+        "dropout_rates": [
+            0.25,
+            0.3,
+            0.25
+        ]
+    },
+    "training_configuration": {
+        "epochs_requested": 50,
+        "epochs_completed": 50,
+        "batch_size": 256,
+        "learning_rate": 0.001,
+        "optimizer": "Adam",
+        "loss": "Sparse Categorical Crossentropy",
+        "class_weighting": true,
+        "smote_applied": false
+    },
+    "validation_metrics": {
+        "accuracy": 0.7594074005370873,
+        "macro_precision": 0.5350562954621144,
+        "macro_recall": 0.6042727390506342,
+        "macro_f1": 0.5030952129366391,
+        "weighted_precision": 0.7986982994633299,
+        "weighted_recall": 0.7594074005370873,
+        "weighted_f1": 0.7313394795935623
+    },
+    "test_metrics": {
+        "accuracy": 0.7588947113950704,
+        "macro_precision": 0.5328749727811685,
+        "macro_recall": 0.5977711784642297,
+        "macro_f1": 0.500665363159836,
+        "weighted_precision": 0.7983453910923395,
+        "weighted_recall": 0.7588947113950704,
+        "weighted_f1": 0.7307096082117692
+    },
+    "methodological_note": "The 46 tabular features are treated as a pseudo-sequence by the LSTM. They do not represent genuine temporal observations or consecutive network packets."
+}
