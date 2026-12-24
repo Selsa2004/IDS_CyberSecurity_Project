@@ -7,6 +7,14 @@
     <list default="true" id="d19398e3-31dd-47ee-9e79-a0180734d6c1" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/db.sqlite3" beforeDir="false" afterPath="$PROJECT_DIR$/db.sqlite3" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/Frontend_React_API_Connected.zip" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/common/StatCard.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/common/StatCard.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/layout/MainLayout.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/layout/MainLayout.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Navbar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Navbar.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Sidebar.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/components/layout/Sidebar.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/index.css" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/index.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/pages/Detection.jsx" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/pages/Detection.jsx" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Frontend_React/src/services/api.js" beforeDir="false" afterPath="$PROJECT_DIR$/../Frontend_React/src/services/api.js" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

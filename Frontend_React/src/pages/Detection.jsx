@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { UploadCloud, FileSpreadsheet, ShieldCheck, Play, X, Info, CheckCircle2, AlertTriangle } from 'lucide-react'
 import SectionHeader from '../components/common/SectionHeader'
 import { predictTraffic, getResponseData } from '../services/api'
@@ -10,6 +10,7 @@ const modelOptions = [
 ]
 
 const formatNumber = value => Number(value ?? 0).toLocaleString()
+const MAX_UPLOAD_SIZE = 450 * 1024 * 1024
 
 export default function Detection() {
   const [file, setFile] = useState(null)
@@ -18,11 +19,20 @@ export default function Detection() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const fileInputRef = useRef(null)
 
   const chooseFile = selected => {
     if (!selected) return
     if (!selected.name.toLowerCase().endsWith('.csv')) {
+      setFile(null)
+      setResult(null)
       setError('Please select a CSV file.')
+      return
+    }
+    if (selected.size > MAX_UPLOAD_SIZE) {
+      setFile(null)
+      setResult(null)
+      setError('This file is larger than the 450 MB upload limit configured for this project.')
       return
     }
     setFile(selected)
@@ -41,7 +51,13 @@ export default function Detection() {
     } catch (err) {
       const data = err.response?.data
       const detail = data?.error || data?.detail || data?.message
-      setError(typeof detail === 'string' ? detail : JSON.stringify(detail || err.message))
+      if (err.code === 'ECONNABORTED' || /timeout/i.test(err.message || '')) {
+        setError('The request took longer than the configured waiting time. Check whether Django is still processing the file, then refresh History before submitting it again.')
+      } else if (!err.response) {
+        setError('The frontend could not reach Django. Make sure the backend is running at http://127.0.0.1:8000 and Vite is running, then retry.')
+      } else {
+        setError(typeof detail === 'string' ? detail : JSON.stringify(detail || err.message))
+      }
     } finally {
       setLoading(false)
     }
@@ -61,17 +77,17 @@ export default function Detection() {
           onDragOver={event => { event.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}
           onDrop={event => { event.preventDefault(); setDrag(false); chooseFile(event.dataTransfer.files?.[0]) }}>
-          <input type="file" accept=".csv,text/csv" onChange={event => chooseFile(event.target.files?.[0])}/>
+          <input ref={fileInputRef} type="file" accept=".csv,text/csv" onChange={event => chooseFile(event.target.files?.[0])}/>
           {file ? <>
             <div className="upload-icon success-upload"><FileSpreadsheet size={25}/></div>
             <strong>{file.name}</strong>
             <span>{(file.size / 1024 / 1024).toFixed(2)} MB · Ready for analysis</span>
-            <button type="button" className="remove-file" onClick={event => { event.preventDefault(); event.stopPropagation(); setFile(null); setResult(null); setError('') }}><X size={14}/> Remove file</button>
+            <button type="button" className="remove-file" onClick={event => { event.preventDefault(); event.stopPropagation(); setFile(null); setResult(null); setError(''); if (fileInputRef.current) fileInputRef.current.value = '' }}><X size={14}/> Remove file</button>
           </> : <>
             <div className="upload-icon"><UploadCloud size={27}/></div>
             <strong>Drag & drop your CSV file here</strong>
             <span>or <b>browse files</b> from your computer</span>
-            <small>Supported format: .CSV</small>
+            <small>Supported format: .CSV · Maximum size: 450 MB</small>
           </>}
         </label>
 
@@ -119,11 +135,16 @@ export default function Detection() {
         <table className="data-table"><thead><tr><th>ROW</th><th>PREDICTION</th><th>CONFIDENCE</th></tr></thead>
           <tbody>{predictionRows.map((row, index) => {
             const prediction = typeof row === 'object' && row !== null ? (row.prediction ?? row.label ?? row.predicted_class ?? JSON.stringify(row)) : row
-            const confidence = typeof row === 'object' && row !== null ? (row.confidence ?? row.probability) : null
-            return <tr key={index}><td>{index + 1}</td><td>{String(prediction)}</td><td>{confidence == null ? '—' : String(confidence)}</td></tr>
+            const confidence = typeof row === 'object' && row !== null
+              ? (row.confidence ?? row.probability ?? result.confidence?.[index])
+              : result.confidence?.[index]
+            const confidenceLabel = confidence == null
+              ? '—'
+              : Number.isFinite(Number(confidence)) ? Number(confidence).toFixed(4) : String(confidence)
+            return <tr key={index}><td>{index + 1}</td><td>{String(prediction)}</td><td>{confidenceLabel}</td></tr>
           })}</tbody>
         </table>
-        <p className="page-footnote">Confidence values are displayed as returned by the model; they should not automatically be interpreted as calibrated probabilities.</p>
+        <p className="page-footnote">Confidence scores are shown as returned by the model. They are not necessarily calibrated probabilities.</p>
       </div>}
     </section>}
   </>

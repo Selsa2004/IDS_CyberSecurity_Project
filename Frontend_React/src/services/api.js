@@ -4,7 +4,7 @@ const api = axios.create({
   // In local development, Vite proxies /api to Django (avoids browser CORS issues).
   // Set VITE_API_URL to an absolute API URL only when deploying separately.
   baseURL: import.meta.env.VITE_API_URL || '/api',
-  timeout: 120000,
+  timeout: 600000,
 })
 
 export const getHealth = () => api.get('/health/')
