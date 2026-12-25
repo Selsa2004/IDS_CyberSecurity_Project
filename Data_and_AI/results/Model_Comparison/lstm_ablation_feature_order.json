@@ -1,0 +1,21 @@
+{
+    "experiment": "feature_order_permutation",
+    "random_state": 42,
+    "original_order": {
+        "accuracy": 0.7588947113950704,
+        "precision_weighted": 0.7983453910923395,
+        "recall_weighted": 0.7588947113950704,
+        "f1_weighted": 0.7307096082117692,
+        "macro_f1": 0.500665363159836
+    },
+    "permuted_order": {
+        "accuracy": 0.20211054755444827,
+        "precision_weighted": 0.17891655297331302,
+        "recall_weighted": 0.20211054755444827,
+        "f1_weighted": 0.17519478685063317,
+        "macro_f1": 0.055634895943337315
+    },
+    "delta_accuracy": 0.5567841638406221,
+    "delta_macro_f1": 0.4450304672164987,
+    "interpretation": "Le LSTM présente une forte sensibilité à la permutation de l'ordre des caractéristiques. Cela indique que les positions des features influencent ses prédictions. Ce résultat ne prouve toutefois pas l'apprentissage de dépendances temporelles réelles."
+}

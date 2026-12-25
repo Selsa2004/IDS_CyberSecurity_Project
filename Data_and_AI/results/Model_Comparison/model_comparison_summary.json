@@ -1,0 +1,92 @@
+{
+    "project": "IoT Network Intrusion Detection",
+    "dataset": {
+        "name": "CICIoT2023",
+        "test_samples": 1176851,
+        "number_of_features": 46,
+        "number_of_classes": 34,
+        "benign_class": "BenignTraffic"
+    },
+    "multiclass_results": {
+        "CNN": {
+            "Accuracy": 0.795247,
+            "Macro Precision": 0.540575,
+            "Macro Recall": 0.626222,
+            "Macro F1": 0.529438,
+            "Weighted Precision": 0.807602,
+            "Weighted Recall": 0.795247,
+            "Weighted F1": 0.78259
+        },
+        "LSTM": {
+            "Accuracy": 0.758895,
+            "Macro Precision": 0.532875,
+            "Macro Recall": 0.597771,
+            "Macro F1": 0.500665,
+            "Weighted Precision": 0.798345,
+            "Weighted Recall": 0.758895,
+            "Weighted F1": 0.73071
+        },
+        "Decision Tree": {
+            "Accuracy": 0.9862548445,
+            "Macro Precision": 0.8267853572,
+            "Macro Recall": 0.8535527363,
+            "Macro F1": 0.8044882836,
+            "Weighted Precision": 0.9949422501,
+            "Weighted Recall": 0.9862548445,
+            "Weighted F1": 0.990023196
+        }
+    },
+    "binary_results": {
+        "CNN": {
+            "Accuracy": 0.9889722658178478,
+            "Precision": 0.9905081379786729,
+            "Recall": 0.9982726242709778,
+            "F1-score": 0.9943752242889067,
+            "Inference time (s)": 36.32434379996266
+        },
+        "LSTM": {
+            "Accuracy": 0.9866848054681518,
+            "Precision": 0.9889710259715385,
+            "Recall": 0.9974876908162785,
+            "F1-score": 0.9932111013872401,
+            "Inference time (s)": 117.62099009996746
+        },
+        "Decision Tree": {
+            "Accuracy": 0.9937409238722659,
+            "Precision": 0.9944003159240258,
+            "Recall": 0.9992168069742469,
+            "F1-score": 0.9968027432341515,
+            "Inference time (s)": 0.44781449995934963
+        }
+    },
+    "inference_times_seconds": {
+        "CNN": 36.32434379996266,
+        "LSTM": 117.62099009996746,
+        "Decision Tree": 0.44781449995934963
+    },
+    "best_model": {
+        "according_to_macro_f1": "Decision Tree",
+        "according_to_weighted_f1": "Decision Tree"
+    },
+    "ablation_lstm": {
+        "experiment": "feature_order_permutation",
+        "random_state": 42,
+        "original_order": {
+            "accuracy": 0.7588947113950704,
+            "precision_weighted": 0.7983453910923395,
+            "recall_weighted": 0.7588947113950704,
+            "f1_weighted": 0.7307096082117692,
+            "macro_f1": 0.500665363159836
+        },
+        "permuted_order": {
+            "accuracy": 0.20211054755444827,
+            "precision_weighted": 0.17891655297331302,
+            "recall_weighted": 0.20211054755444827,
+            "f1_weighted": 0.17519478685063317,
+            "macro_f1": 0.055634895943337315
+        },
+        "delta_accuracy": 0.5567841638406221,
+        "delta_macro_f1": 0.4450304672164987,
+        "interpretation": "Le LSTM présente une forte sensibilité à la permutation de l'ordre des caractéristiques. Cela indique que les positions des features influencent ses prédictions. Ce résultat ne prouve toutefois pas l'apprentissage de dépendances temporelles réelles."
+    }
+}
