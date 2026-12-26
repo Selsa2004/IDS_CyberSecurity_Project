@@ -5,7 +5,9 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="d19398e3-31dd-47ee-9e79-a0180734d6c1" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_lstm_checkpoint.keras" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/saved_models/best_lstm_checkpoint.keras" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/api/ml_model.py" beforeDir="false" afterPath="$PROJECT_DIR$/api/ml_model.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/../Data_and_AI/notebooks/04_model_comparison.ipynb" beforeDir="false" afterPath="$PROJECT_DIR$/../Data_and_AI/notebooks/04_model_comparison.ipynb" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

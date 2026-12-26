@@ -34,22 +34,17 @@ PREPROCESSOR_FILES = {
     "feature_columns.pkl": ARTIFACTS_DIR / "feature_columns.pkl",
 }
 
-# Number of CSV rows processed at a time.
 CHUNK_SIZE = 5000
-
-# Number of predictions returned to React.
 MAX_RETURNED_PREDICTIONS = 500
-
-# TensorFlow inference batch size within each CSV chunk.
 MODEL_BATCH_SIZE = 1024
 
 
 # ============================================================
-# ARTIFACTS
+# ARTIFACTS STATUS
 # ============================================================
 
 def artifacts_status() -> dict[str, bool]:
-    """Return the availability of all preprocessing and model artifacts."""
+    """Return availability of preprocessing and model artifacts."""
 
     status = {
         name: path.is_file()
@@ -64,17 +59,35 @@ def artifacts_status() -> dict[str, bool]:
     return status
 
 
-def _require_artifacts() -> None:
+def _require_preprocessors() -> None:
+    """Check only the preprocessing artifacts."""
+
     missing = [
         name
-        for name, exists in artifacts_status().items()
-        if not exists
+        for name, path in PREPROCESSOR_FILES.items()
+        if not path.is_file()
     ]
 
     if missing:
         raise RuntimeError(
-            f"Missing ML artifacts in '{ARTIFACTS_DIR}': "
+            f"Missing preprocessing artifacts in '{ARTIFACTS_DIR}': "
             f"{', '.join(missing)}"
+        )
+
+
+def _require_model(model_key: str) -> None:
+    """Check only the selected model."""
+
+    if model_key not in MODEL_FILES:
+        raise ValueError(
+            "Unsupported model. Choose cnn, lstm or decision_tree."
+        )
+
+    model_path = MODEL_FILES[model_key]
+
+    if not model_path.is_file():
+        raise RuntimeError(
+            f"Selected model '{model_key}' is missing: {model_path.name}"
         )
 
 
@@ -82,7 +95,7 @@ def _require_artifacts() -> None:
 def _load_preprocessors():
     """Load preprocessing objects once per Django process."""
 
-    _require_artifacts()
+    _require_preprocessors()
 
     scaler = joblib.load(PREPROCESSOR_FILES["scaler.pkl"])
     encoder = joblib.load(PREPROCESSOR_FILES["encoder.pkl"])
@@ -104,9 +117,9 @@ def _load_preprocessors():
 
 @lru_cache(maxsize=3)
 def _load_model(model_key: str):
-    """Load a model once per Django process."""
+    """Load only the requested model once per Django process."""
 
-    _require_artifacts()
+    _require_model(model_key)
 
     model_path = MODEL_FILES[model_key]
 
@@ -301,15 +314,12 @@ def _prepare_features(
             + ", ".join(invalid_text[:10])
         )
 
-    # Normalize missing and infinite values to zero.
     X_frame = X_frame.replace(
         [np.inf, -np.inf],
         np.nan
     ).fillna(0)
 
     try:
-        # Pass DataFrame to avoid the feature-name warning
-        # when the scaler was fitted using named columns.
         X_scaled = scaler.transform(
             X_frame
         ).astype(np.float32)
@@ -381,6 +391,13 @@ def _predict_chunk(
                 f"got shape {probabilities.shape}."
             )
 
+        if probabilities.shape[1] != len(encoder.classes_):
+            raise RuntimeError(
+                f"{model_key.upper()} outputs "
+                f"{probabilities.shape[1]} classes, but "
+                f"encoder.pkl contains {len(encoder.classes_)}."
+            )
+
         predicted_ids = probabilities.argmax(axis=1)
 
         confidence = probabilities.max(axis=1)
@@ -412,7 +429,6 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
     Process the uploaded CSV incrementally.
 
     The complete CSV is never loaded into one DataFrame.
-
     Features are ordered using feature_columns.pkl.
     The optional target column 'label' is ignored.
     The saved scaler is applied exactly once per row.
@@ -423,7 +439,9 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
             "Unsupported model. Choose cnn, lstm or decision_tree."
         )
 
-    _require_artifacts()
+    # Check preprocessors and selected model independently.
+    _require_preprocessors()
+    _require_model(model_key)
 
     scaler, encoder, feature_columns = (
         _load_preprocessors()
@@ -432,7 +450,7 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
     model = _load_model(model_key)
 
     # --------------------------------------------------------
-    # Read only the CSV header first.
+    # Read CSV header first.
     # --------------------------------------------------------
 
     try:
@@ -465,7 +483,7 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
         ) from exc
 
     # --------------------------------------------------------
-    # Accumulate statistics, not the entire dataset.
+    # Statistics
     # --------------------------------------------------------
 
     class_counter = Counter()
@@ -484,14 +502,12 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
             if chunk.empty:
                 continue
 
-            # 1. Preprocessing
             X_scaled = _prepare_features(
                 chunk,
                 feature_columns,
                 scaler
             )
 
-            # 2. Prediction
             labels, confidence = _predict_chunk(
                 X_scaled,
                 model,
@@ -500,7 +516,6 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
                 len(feature_columns)
             )
 
-            # 3. Update global statistics
             chunk_total = len(labels)
 
             chunk_benign = sum(
@@ -518,7 +533,6 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
 
             class_counter.update(labels)
 
-            # 4. Keep only the first 500 predictions
             remaining = (
                 MAX_RETURNED_PREDICTIONS
                 - len(returned_predictions)
@@ -548,18 +562,10 @@ def predict_csv(uploaded_file, model_key: str) -> dict:
     finally:
         reader.close()
 
-    # --------------------------------------------------------
-    # Empty file check
-    # --------------------------------------------------------
-
     if total == 0:
         raise ValueError(
             "The uploaded CSV file contains no data rows."
         )
-
-    # --------------------------------------------------------
-    # Final response
-    # --------------------------------------------------------
 
     distribution = {
         str(label): int(count)
