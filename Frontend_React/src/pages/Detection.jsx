@@ -18,6 +18,10 @@ import {
   getModels
 } from '../services/api'
 
+// ============================================================
+// DETECTION MODELS
+// ============================================================
+
 const modelOptions = [
   {
     value: 'cnn',
@@ -39,10 +43,34 @@ const modelOptions = [
   },
 ]
 
+// ============================================================
+// FORMATTERS
+// ============================================================
+
 const formatNumber = value =>
   Number(value ?? 0).toLocaleString()
 
+const formatModelName = value => {
+  const models = {
+    cnn: 'CNN',
+    lstm: 'LSTM',
+    decision_tree: 'Decision Tree',
+  }
+
+  const key = String(value || '').toLowerCase()
+
+  return models[key] || value || 'Unknown model'
+}
+
+// ============================================================
+// CONFIGURATION
+// ============================================================
+
 const MAX_UPLOAD_SIZE = 450 * 1024 * 1024
+
+// ============================================================
+// DETECTION PAGE
+// ============================================================
 
 export default function Detection() {
   const [file, setFile] = useState(null)
@@ -59,7 +87,7 @@ export default function Detection() {
   const fileInputRef = useRef(null)
 
   // ----------------------------------------------------------
-  // Load model availability from Django
+  // LOAD MODEL AVAILABILITY FROM DJANGO
   // ----------------------------------------------------------
 
   useEffect(() => {
@@ -87,24 +115,22 @@ export default function Detection() {
           setAvailableModels(availability)
 
           if (
-            !availability[model] &&
-            availability.cnn
-          ) {
-            setModel('cnn')
-          } else if (
-            !availability[model] &&
+            !availability.cnn &&
             availability.lstm
           ) {
             setModel('lstm')
           } else if (
-            !availability[model] &&
+            !availability.cnn &&
+            !availability.lstm &&
             availability.decision_tree
           ) {
             setModel('decision_tree')
           }
         }
 
-      } catch {
+      } catch (err) {
+        console.error('Model availability error:', err)
+
         if (active) {
           setModelsError(
             'Could not retrieve model availability from Django.'
@@ -126,6 +152,10 @@ export default function Detection() {
     }
   }, [])
 
+  // ----------------------------------------------------------
+  // FILE SELECTION
+  // ----------------------------------------------------------
+
   const chooseFile = selected => {
     if (!selected) return
 
@@ -139,9 +169,11 @@ export default function Detection() {
     if (selected.size > MAX_UPLOAD_SIZE) {
       setFile(null)
       setResult(null)
+
       setError(
         'This file is larger than the 450 MB upload limit configured for this project.'
       )
+
       return
     }
 
@@ -149,6 +181,10 @@ export default function Detection() {
     setError('')
     setResult(null)
   }
+
+  // ----------------------------------------------------------
+  // RUN ANALYSIS
+  // ----------------------------------------------------------
 
   const runAnalysis = async () => {
     if (!file || loading) return
@@ -161,7 +197,9 @@ export default function Detection() {
     }
 
     if (modelsLoading) {
-      setError('Please wait until model availability is checked.')
+      setError(
+        'Please wait until model availability is checked.'
+      )
       return
     }
 
@@ -178,9 +216,13 @@ export default function Detection() {
 
     try {
       const response = await predictTraffic(file, model)
-      setResult(getResponseData(response))
+      const data = getResponseData(response)
+
+      setResult(data)
 
     } catch (err) {
+      console.error('Prediction error:', err)
+
       const data = err.response?.data
       const detail = data?.error || data?.detail || data?.message
 
@@ -210,32 +252,66 @@ export default function Detection() {
     }
   }
 
+  // ----------------------------------------------------------
+  // RESULT DATA
+  // ----------------------------------------------------------
+
   const distribution = result?.class_distribution
 
   const predictionRows = Array.isArray(result?.predictions)
     ? result.predictions.slice(0, 12)
     : []
 
+  // Use the model returned by Django as the authoritative value.
+  // Fallbacks support different API response field names.
+  const usedModel =
+    result?.model ??
+    result?.model_name ??
+    model
+
+  const usedModelLabel = formatModelName(usedModel)
+
+  // ----------------------------------------------------------
+  // RENDER
+  // ----------------------------------------------------------
+
   return (
     <>
+
+      {/* ================================================== */}
+      {/* PAGE HEADER */}
+      {/* ================================================== */}
+
       <SectionHeader
         eyebrow="ANALYSIS / TRAFFIC DETECTION"
         title="Traffic detection"
         description="Upload a prepared CICIoT2023 network-flow CSV file and run one of the trained models."
       />
 
+      {/* ================================================== */}
+      {/* GENERAL INFORMATION */}
+      {/* ================================================== */}
+
       <div className="notice-card">
         <Info size={17} />
+
         <span>
           This workflow analyzes an uploaded CSV file.
           It does not capture live network packets.
         </span>
       </div>
 
+      {/* ================================================== */}
+      {/* MODEL AVAILABILITY */}
+      {/* ================================================== */}
+
       {modelsLoading && (
         <div className="notice-card">
           <Info size={17} />
-          <span>Checking available detection models...</span>
+
+          <span>
+            Checking available detection models...
+          </span>
         </div>
       )}
 
@@ -246,19 +322,31 @@ export default function Detection() {
         </div>
       )}
 
+      {/* ================================================== */}
+      {/* MAIN DETECTION GRID */}
+      {/* ================================================== */}
+
       <div className="detection-grid">
+
+        {/* ------------------------------------------------ */}
+        {/* UPLOAD AND MODEL SELECTION */}
+        {/* ------------------------------------------------ */}
 
         <section className="panel detection-panel">
 
           <div className="panel-heading">
             <div>
               <h2>Upload traffic dataset</h2>
+
               <p>
                 Select a CSV file containing the network-flow features.
               </p>
             </div>
+
             <span className="step-number">01</span>
           </div>
+
+          {/* FILE UPLOAD */}
 
           <label
             className={`upload-zone ${drag ? 'dragging' : ''}`}
@@ -270,9 +358,11 @@ export default function Detection() {
             onDrop={event => {
               event.preventDefault()
               setDrag(false)
+
               chooseFile(event.dataTransfer.files?.[0])
             }}
           >
+
             <input
               ref={fileInputRef}
               type="file"
@@ -284,6 +374,7 @@ export default function Detection() {
 
             {file ? (
               <>
+
                 <div className="upload-icon success-upload">
                   <FileSpreadsheet size={25} />
                 </div>
@@ -292,7 +383,8 @@ export default function Detection() {
 
                 <span>
                   {(file.size / 1024 / 1024).toFixed(2)} MB
-                  {' · '}Ready for analysis
+                  {' · '}
+                  Ready for analysis
                 </span>
 
                 <button
@@ -314,9 +406,11 @@ export default function Detection() {
                   <X size={14} />
                   Remove file
                 </button>
+
               </>
             ) : (
               <>
+
                 <div className="upload-icon">
                   <UploadCloud size={27} />
                 </div>
@@ -332,15 +426,20 @@ export default function Detection() {
                 <small>
                   Supported format: .CSV · Maximum size: 450 MB
                 </small>
+
               </>
             )}
+
           </label>
+
+          {/* MODEL SELECTION */}
 
           <div className="field-label">
             SELECT DETECTION MODEL
           </div>
 
           <div className="model-options">
+
             {modelOptions.map(option => {
               const available =
                 availableModels === null
@@ -358,6 +457,7 @@ export default function Detection() {
                     if (available) {
                       setModel(option.value)
                       setError('')
+                      setResult(null)
                     }
                   }}
                   disabled={
@@ -366,10 +466,12 @@ export default function Detection() {
                     !available
                   }
                 >
+
                   <span className="model-radio" />
 
                   <span>
                     <strong>{option.label}</strong>
+
                     <small>
                       {option.detail}
                       {!available ? ' · Not available' : ''}
@@ -377,12 +479,17 @@ export default function Detection() {
                   </span>
 
                   <em>{option.short}</em>
+
                 </button>
               )
             })}
+
           </div>
 
+          {/* ANALYZE BUTTON */}
+
           <button
+            type="button"
             className="button button-primary analyze-button"
             disabled={
               !file ||
@@ -396,12 +503,16 @@ export default function Detection() {
             }
             onClick={runAnalysis}
           >
+
             <Play size={16} fill="currentColor" />
 
             {loading
               ? 'Analyzing dataset…'
               : 'Analyze traffic'}
+
           </button>
+
+          {/* ERROR MESSAGE */}
 
           {error && (
             <div className="inline-message error-message">
@@ -411,6 +522,10 @@ export default function Detection() {
           )}
 
         </section>
+
+        {/* ------------------------------------------------ */}
+        {/* INPUT REQUIREMENTS */}
+        {/* ------------------------------------------------ */}
 
         <aside className="panel requirements-panel">
 
@@ -425,6 +540,7 @@ export default function Detection() {
 
             <li>
               <ShieldCheck size={17} />
+
               <span>
                 CSV must contain the same 46 input features used during model training.
               </span>
@@ -432,6 +548,7 @@ export default function Detection() {
 
             <li>
               <ShieldCheck size={17} />
+
               <span>
                 Feature names and order must match
                 {' '}
@@ -441,6 +558,7 @@ export default function Detection() {
 
             <li>
               <ShieldCheck size={17} />
+
               <span>
                 The target <code>label</code> column may be present;
                 the backend removes it before prediction.
@@ -449,6 +567,7 @@ export default function Detection() {
 
             <li>
               <ShieldCheck size={17} />
+
               <span>
                 The backend applies the saved preprocessing artifacts once.
               </span>
@@ -458,6 +577,7 @@ export default function Detection() {
 
           <div className="requirements-note">
             <strong>Important</strong>
+
             <p>
               Upload the raw feature values expected by the backend.
               Do not apply the scaler a second time before uploading.
@@ -465,29 +585,56 @@ export default function Detection() {
           </div>
 
         </aside>
+
       </div>
+
+      {/* ================================================== */}
+      {/* ANALYSIS RESULT */}
+      {/* ================================================== */}
 
       {result && (
         <section className="panel prediction-result">
 
+          {/* RESULT HEADER */}
+
           <div className="panel-heading">
+
             <div>
               <h2>
                 <CheckCircle2 size={16} />
-                {' '}Analysis completed
+                {' '}
+                Analysis completed
               </h2>
-              <p>Prediction summary returned by Django.</p>
+
+              <p>
+                Prediction summary returned by Django.
+              </p>
             </div>
 
             <span className="status-chip active-chip">
               SAVED
             </span>
+
           </div>
+
+          {/* ACTUAL MODEL INFORMATION */}
+
+          <div className="notice-card">
+            <ShieldCheck size={18} />
+
+            <span>
+              <strong>Detection model used: </strong>
+              {usedModelLabel}
+            </span>
+          </div>
+
+          {/* RESULT STATISTICS */}
 
           <div className="result-stats">
 
             <div>
               <small>Total flows</small>
+
               <strong>
                 {formatNumber(result.total_flows)}
               </strong>
@@ -495,6 +642,7 @@ export default function Detection() {
 
             <div>
               <small>Attack flows</small>
+
               <strong>
                 {formatNumber(result.attack_flows)}
               </strong>
@@ -502,6 +650,7 @@ export default function Detection() {
 
             <div>
               <small>Benign flows</small>
+
               <strong>
                 {formatNumber(result.benign_flows)}
               </strong>
@@ -509,6 +658,7 @@ export default function Detection() {
 
             <div>
               <small>Attack classification rate</small>
+
               <strong>
                 {Number(result.detection_rate ?? 0).toFixed(1)}%
               </strong>
@@ -516,17 +666,23 @@ export default function Detection() {
 
           </div>
 
+          {/* ANALYSIS METADATA */}
+
           <p className="page-footnote">
             Analysis ID: {result.analysis_id ?? 'Not returned'}
             {' · '}
-            Model: {result.model || model}
+            Model: {usedModelLabel}
           </p>
+
+          {/* OPTIONAL BACKEND NOTE */}
 
           {result.note && (
             <div className="notice-card">
               {result.note}
             </div>
           )}
+
+          {/* CLASS DISTRIBUTION */}
 
           {distribution && (
             <div className="distribution-legend result-distribution">
@@ -536,6 +692,7 @@ export default function Detection() {
                   className="distribution-row"
                   key={key}
                 >
+
                   <span>{key}</span>
 
                   <strong>
@@ -543,11 +700,14 @@ export default function Detection() {
                       ? formatNumber(value)
                       : String(value)}
                   </strong>
+
                 </div>
               ))}
 
             </div>
           )}
+
+          {/* PREDICTION PREVIEW */}
 
           {predictionRows.length > 0 && (
             <div className="table-scroll">
@@ -567,6 +727,7 @@ export default function Detection() {
                 </thead>
 
                 <tbody>
+
                   {predictionRows.map((row, index) => {
 
                     const prediction =
@@ -597,12 +758,17 @@ export default function Detection() {
 
                     return (
                       <tr key={index}>
+
                         <td>{index + 1}</td>
+
                         <td>{String(prediction)}</td>
+
                         <td>{confidenceLabel}</td>
+
                       </tr>
                     )
                   })}
+
                 </tbody>
 
               </table>
@@ -617,6 +783,8 @@ export default function Detection() {
 
         </section>
       )}
+
     </>
   )
 }
+
