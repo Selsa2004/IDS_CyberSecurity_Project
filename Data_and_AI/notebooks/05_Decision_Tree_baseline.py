@@ -1,519 +1,1199 @@
 # %%
-# ============================================================
-# CELLULE 1 — Importations et chargement des données pour l'arbre de décision
-# Rôle : charger tous les outils nécessaires au pipeline CART (arbre de
-#        décision), lire les trois ensembles prétraités (train / validation
-#        / test), séparer features et labels, et afficher les dimensions.
-# ============================================================
+# ============================================
+# 1. IMPORT LIBRARIES
+# ============================================
 
-# --- Bibliothèques générales ---
-import os, json
-import numpy as np, pandas as pd
+import os
+import json
+import time
+import warnings
+from pathlib import Path
+
 import joblib
+import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-# --- Outils spécifiques à l'arbre de décision (scikit-learn) ---
-# DecisionTreeClassifier : modèle CART (Classification and Regression Trees)
-# plot_tree              : dessin graphique de la structure de l'arbre
-# export_text            : export des règles if-then sous forme de texte
-from sklearn.tree import DecisionTreeClassifier, plot_tree, export_text
+from sklearn.tree import DecisionTreeClassifier, export_text
 
-# --- Métriques d'évaluation ---
-# accuracy / precision / recall / f1 : métriques globales (pondérées ou non)
-# classification_report              : rapport détaillé par classe
-# confusion_matrix                   : matrice de confusion multiclasse
-from sklearn.metrics import (accuracy_score, precision_score, recall_score,
-                             f1_score, classification_report, confusion_matrix)
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    classification_report,
+    confusion_matrix
+)
 
-# --- 1. Lecture des trois ensembles prétraités ---
-# Fichiers produits par 01_data_preprocessing.ipynb.
-# Rappel : train est sur-échantillonné (SMOTE) ; val/test restent réalistes.
-train_df = pd.read_csv("../data/processed_data/train_processed.csv")
-val_df   = pd.read_csv("../data/processed_data/validation_processed.csv")
-test_df  = pd.read_csv("../data/processed_data/test_processed.csv")
+warnings.filterwarnings("ignore")
 
-# --- 2. Rechargement du contrat d'entrée ---
-# feature_cols : ordre exact des 46 colonnes attendues par le modèle
-# encoder      : correspondance indice ↔ nom des 34 classes
-feature_cols = joblib.load("../saved_models/feature_columns.pkl")
-encoder      = joblib.load("../saved_models/encoder.pkl")
-
-# --- 3. Extraction des matrices X et des vecteurs y ---
-# [feature_cols] garantit que les colonnes sont disposées dans le MÊME
-# ordre que lors de l'entraînement. astype('float32') : format léger
-# cohérent avec celui utilisé par CNN et LSTM.
-X_train = train_df[feature_cols].values.astype('float32')
-y_train = train_df['label'].values
-X_val   = val_df[feature_cols].values.astype('float32')
-y_val   = val_df['label'].values
-X_test  = test_df[feature_cols].values.astype('float32')
-y_test  = test_df['label'].values
-
-# --- 4. Nombre de classes et affichage des dimensions ---
-# num_classes = 34 → taille de la sortie de l'arbre (classification multiclasse).
-# Vérification visuelle rapide des dimensions : X_train attendu (170000, 46).
-num_classes = len(encoder.classes_)
-print("X_train:", X_train.shape, "| Classes:", num_classes)
+print("All libraries imported successfully!")
 
 # %%
-# ============================================================
-# CELLULE 2 — Balayage de la profondeur maximale (détection du surapprentissage)
-# Rôle : entraîner plusieurs arbres de décision avec des profondeurs
-#        croissantes (2, 4, 6, …, 22), mesurer l'accuracy en entraînement
-#        et en validation, tracer la courbe Train vs Validation pour
-#        visualiser le surapprentissage, puis choisir automatiquement
-#        la profondeur qui maximise val_acc.
-# ============================================================
+# ============================================
+# 2. CONFIGURATION
+# ============================================
 
-# --- 1. Boucle sur les profondeurs paires de 2 à 22 ---
-# range(2, 23, 2) → [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].
-# Pour chaque profondeur, on entraîne un arbre différent et on enregistre
-# les accuracies train et validation.
-rows = []
-for d in range(2, 23, 2):
-    # Régularisation : max_depth limite la profondeur ; min_samples_split
-    # et min_samples_leaf empêchent les feuilles de mémoriser des cas isolés ;
-    # class_weight='balanced' compense le déséquilibre des classes.
-    m = DecisionTreeClassifier(
-        max_depth=d, min_samples_split=20, min_samples_leaf=10,
-        random_state=42, class_weight='balanced'
+SEED = 42
+
+np.random.seed(SEED)
+
+# Decision Tree hyperparameters
+DEPTH_VALUES = list(range(2, 23))
+
+MIN_SAMPLES_SPLIT = 20
+MIN_SAMPLES_LEAF = 10
+
+# Data processing
+CHUNK_SIZE = 100_000
+
+# General configuration
+N_FEATURES = 46
+EXPECTED_CLASSES = 34
+
+print("Configuration initialized successfully!")
+
+print("Random seed:", SEED)
+print("Depth candidates:", DEPTH_VALUES)
+print("Minimum samples split:", MIN_SAMPLES_SPLIT)
+print("Minimum samples leaf:", MIN_SAMPLES_LEAF)
+print("Chunk size:", CHUNK_SIZE)
+
+# %%
+# ============================================
+# 3. DEFINE PROJECT PATHS
+# ============================================
+
+DATA_DIR = Path("../data/processed_data")
+
+MODEL_DIR = Path("../saved_models")
+
+RESULTS_DIR = Path("../results/Decision_Tree")
+
+# Create output directories
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+# Processed datasets
+TRAIN_PATH = DATA_DIR / "train_processed.csv"
+
+VAL_PATH = DATA_DIR / "validation_processed.csv"
+
+TEST_PATH = DATA_DIR / "test_processed.csv"
+
+# Preprocessing artifacts
+ENCODER_PATH = MODEL_DIR / "encoder.pkl"
+
+FEATURES_PATH = MODEL_DIR / "feature_columns.pkl"
+
+# Model output
+BEST_MODEL_PATH = MODEL_DIR / "dt_model.pkl"
+
+# Results output
+DEPTH_RESULTS_PATH = RESULTS_DIR / "dt_depth_results.csv"
+
+SUMMARY_PATH = RESULTS_DIR / "dt_metrics.json"
+
+print("Project paths configured successfully!")
+
+print("Data directory:", DATA_DIR.resolve())
+print("Model directory:", MODEL_DIR.resolve())
+print("Results directory:", RESULTS_DIR.resolve())
+
+# %%
+# ============================================
+# 4. VERIFY INPUT FILES
+# ============================================
+
+required_files = [
+    TRAIN_PATH,
+    VAL_PATH,
+    TEST_PATH,
+    ENCODER_PATH,
+    FEATURES_PATH
+]
+
+print("Checking required files...")
+print("=" * 50)
+
+for file_path in required_files:
+
+    if not file_path.exists():
+        raise FileNotFoundError(
+            f"Required file not found: {file_path.resolve()}"
+        )
+
+    print("OK:", file_path.name)
+
+print("\nAll required files are available!")
+
+# %%
+# ============================================
+# 5. LOAD PREPROCESSING ARTIFACTS
+# ============================================
+
+label_encoder = joblib.load(ENCODER_PATH)
+
+feature_columns = joblib.load(FEATURES_PATH)
+
+class_names = list(label_encoder.classes_)
+
+n_classes = len(class_names)
+
+n_features = len(feature_columns)
+
+print("Artifacts loaded successfully!")
+
+print("Number of features:", n_features)
+print("Number of classes:", n_classes)
+
+print("\nFirst classes:")
+print(class_names[:5])
+
+# Verify dimensions
+assert n_features == N_FEATURES
+assert n_classes == EXPECTED_CLASSES
+
+# Verify unique classes
+assert len(set(class_names)) == n_classes
+
+print("\nAll artifact checks passed successfully!")
+
+# %%
+# ============================================
+# 6. LOAD TRAINING DATA
+# ============================================
+
+train_df = pd.read_csv(TRAIN_PATH)
+
+print("Training dataset loaded successfully!")
+
+print("Training shape:", train_df.shape)
+
+print("\nFirst rows:")
+display(train_df.head())
+
+# Verify columns
+expected_columns = feature_columns + ["label"]
+
+assert list(train_df.columns) == expected_columns
+
+# Extract features
+X_train = train_df[feature_columns].to_numpy(
+    dtype=np.float32
+)
+
+# Labels are already encoded
+y_train = train_df["label"].to_numpy(
+    dtype=np.int32
+)
+
+print("\nTraining arrays:")
+print("X_train:", X_train.shape)
+print("y_train:", y_train.shape)
+
+# Delete DataFrame to reduce memory usage
+del train_df
+
+# Verify dimensions and labels
+assert X_train.shape[1] == n_features
+
+assert len(X_train) == len(y_train)
+
+assert y_train.min() >= 0
+assert y_train.max() < n_classes
+
+assert np.all(np.isfinite(X_train))
+
+print("\nTraining data verified successfully!")
+
+# %%
+# ============================================
+# 7. TRAINING CLASS DISTRIBUTION
+# ============================================
+
+train_distribution = pd.Series(
+    y_train
+).value_counts().sort_index()
+
+train_distribution_df = pd.DataFrame({
+    "Class_ID": np.arange(n_classes),
+    "Class_Name": class_names,
+    "Number_of_Samples": [
+        train_distribution.get(i, 0)
+        for i in range(n_classes)
+    ]
+})
+
+train_distribution_df["Percentage"] = (
+    train_distribution_df["Number_of_Samples"]
+    / len(y_train)
+) * 100
+
+display(
+    train_distribution_df.sort_values(
+        "Number_of_Samples",
+        ascending=False
     )
-    m.fit(X_train, y_train)
-    rows.append({
-        "max_depth": d,
-        "train_acc": accuracy_score(y_train, m.predict(X_train)),
-        "val_acc":   accuracy_score(y_val,   m.predict(X_val)),
-    })
-
-# --- 2. Tableau récapitulatif des résultats ---
-# round(4) : affichage propre à 4 décimales.
-depth_df = pd.DataFrame(rows)
-print(depth_df.round(4))
-
-# --- 3. Tracé de la courbe Train vs Validation ---
-# Objectif : détecter visuellement un éventuel surapprentissage.
-# - Train acc croît vers 1.00 (l'arbre mémorise les données d'entraînement).
-# - Validation acc plafonne puis stagne : au-delà, l'arbre surapprend.
-plt.figure(figsize=(8, 4))
-plt.plot(depth_df["max_depth"], depth_df["train_acc"], marker='o', label="Train")
-plt.plot(depth_df["max_depth"], depth_df["val_acc"],   marker='s', label="Validation")
-# Ligne verticale rouge : profondeur 12 (repère visuel ; peut différer si
-# le best_depth calculé plus bas n'est pas 12).
-plt.axvline(12, color='red', linestyle='--', alpha=0.6, label="max_depth retenu = 12")
-plt.xlabel("Profondeur maximale (max_depth)")
-plt.ylabel("Accuracy")
-plt.title("Arbre de décision : effet de la profondeur (détection du surapprentissage)")
-plt.legend()
-plt.grid(alpha=0.3)
-plt.tight_layout()
-plt.savefig("../saved_models/dt_depth_curve.png", dpi=150)
-plt.show()
-
-# --- 4. Sélection automatique de la meilleure profondeur ---
-# idxmax() renvoie l'index de la valeur maximale de val_acc.
-# .loc[..., "max_depth"] extrait la profondeur correspondante.
-# Cette profondeur sera utilisée pour entraîner l'arbre final (cellule 3).
-best_depth = int(depth_df.loc[depth_df["val_acc"].idxmax(), "max_depth"])
-print("Meilleure profondeur (validation) :", best_depth)
-
-# %%
-# ============================================================
-# CELLULE 3 — Entraînement de l'arbre de décision final
-# Rôle : construire et entraîner l'arbre de décision avec la profondeur
-#        optimale identifiée dans la cellule 2 (best_depth), puis afficher
-#        les accuracies train/validation ainsi que le nombre de feuilles
-#        et la profondeur effective de l'arbre obtenu.
-# ============================================================
-
-# --- 1. Création de l'arbre avec la configuration retenue ---
-# criterion='gini'         : impureté de Gini (critère standard de CART)
-# max_depth=best_depth     : profondeur choisie automatiquement par validation
-#                            (ici 22 dans notre expérience ; commentaire
-#                             laissé pour rappel : "12 si vous voulez fixer")
-# min_samples_split=20     : au moins 20 échantillons pour tenter un split
-# min_samples_leaf=10      : au moins 10 échantillons dans toute feuille
-# random_state=42          : reproductibilité
-# class_weight='balanced'  : pondère les classes selon leur fréquence
-#                            pour compenser le déséquilibre résiduel
-dt = DecisionTreeClassifier(
-    criterion='gini',
-    max_depth=best_depth,
-    min_samples_split=20,
-    min_samples_leaf=10,
-    random_state=42,
-    class_weight='balanced'
 )
 
-# --- 2. Entraînement effectif ---
-# fit() construit l'arbre sur l'ensemble d'entraînement (170 000 × 46).
-dt.fit(X_train, y_train)
+print("\nNumber of training classes:",
+      len(train_distribution_df[
+          train_distribution_df["Number_of_Samples"] > 0
+      ]))
 
-# --- 3. Évaluation sur train et validation ---
-# Objectif : vérifier la généralisation.
-# - Si train_acc ≈ 1.00 et val_acc très bas → surapprentissage
-# - Si train_acc et val_acc proches → bon compromis biais/variance
-train_acc = accuracy_score(y_train, dt.predict(X_train))
-val_acc   = accuracy_score(y_val,   dt.predict(X_val))
-print(f"Train Acc: {train_acc:.4f} | Val Acc: {val_acc:.4f}")
+assert train_distribution_df[
+    "Number_of_Samples"
+].gt(0).all()
 
-# --- 4. Statistiques de l'arbre entraîné ---
-# get_n_leaves() : nombre de feuilles (= nombre de règles de décision)
-# get_depth()    : profondeur effective (= nombre max de splits sur un chemin)
-# Objectif : documenter la complexité du modèle (utile pour le rapport et
-#            pour apprécier la lisibilité des règles).
-print("Nombre de feuilles :", dt.get_n_leaves(), "| Profondeur effective :", dt.get_depth())
+print("\nTraining distribution verified!")
 
 # %%
-# ============================================================
-# CELLULE 4 — Évaluation de l'arbre de décision sur l'ensemble de test
-# Rôle : prédire les classes sur X_test (26 242 flux non vus),
-#        calculer les quatre métriques globales pondérées et afficher
-#        le rapport de classification détaillé classe par classe.
-# ============================================================
+# ============================================
+# 8. EVALUATION HELPER FUNCTIONS
+# ============================================
 
-# --- 1. Prédiction des classes sur l'ensemble de test ---
-# dt.predict(X_test) renvoie un vecteur d'indices de classe (0 à 33).
-# Aucune conversion de probabilités n'est nécessaire : l'arbre sort
-# directement la classe majoritaire de la feuille atteinte.
-y_pred = dt.predict(X_test)
+def metrics_from_confusion_matrix(cm):
 
-# --- 2. Calcul des métriques globales (pondérées par le support) ---
-# average='weighted' : chaque classe est pondérée par son nombre d'exemples
-# dans y_test (reflète la distribution réelle des 34 classes).
-# zero_division=0 : évite les avertissements si une classe n'est jamais prédite.
-acc  = accuracy_score(y_test, y_pred)
-prec = precision_score(y_test, y_pred, average='weighted', zero_division=0)
-rec  = recall_score(y_test, y_pred, average='weighted', zero_division=0)
-f1   = f1_score(y_test, y_pred, average='weighted', zero_division=0)
+    cm = np.asarray(cm, dtype=np.float64)
 
-# --- 3. Affichage compact des quatre métriques ---
-print(f"Accuracy             : {acc:.4f}")
-print(f"Precision (weighted) : {prec:.4f}")
-print(f"Recall (weighted)    : {rec:.4f}")
-print(f"F1-Score (weighted)  : {f1:.4f}")
+    true_positive = np.diag(cm)
 
-# --- 4. Rapport de classification détaillé (par classe) ---
-# Pour chaque classe : précision, rappel, F1-score et support (nombre
-# d'exemples dans y_test). Utile pour identifier les classes bien
-# détectées (DDoS) vs rares ou recouvrantes (XSS, Backdoor, Recon-*…).
-# target_names : noms réels des 34 classes issus de l'encodeur.
-print("\nRapport de classification :\n")
-print(classification_report(y_test, y_pred,
-      target_names=encoder.classes_, zero_division=0))
+    actual_count = cm.sum(axis=1)
 
-# %%
-# ============================================================
-# CELLULE 5 — Matrice de confusion et importance des caractéristiques (DT)
-# Rôle : visualiser la matrice de confusion multiclasse de l'arbre
-#        (34 × 34), puis calculer et afficher les 15 caractéristiques
-#        les plus importantes selon l'importance de Gini. Les deux
-#        figures sont sauvegardées pour le rapport.
-# ============================================================
+    predicted_count = cm.sum(axis=0)
 
-# ============================================================
-# Partie 1 — Matrice de confusion multiclasse (34 × 34)
-# ============================================================
-# confusion_matrix(y_test, y_pred) renvoie une matrice 34 × 34 :
-#   - ligne i    : classe réelle i
-#   - colonne j  : classe prédite j
-# Diagonale = classifications correctes ; hors diagonale = confusions.
-cm = confusion_matrix(y_test, y_pred)
+    precision = np.divide(
+        true_positive,
+        predicted_count,
+        out=np.zeros_like(true_positive),
+        where=predicted_count != 0
+    )
 
-# figsize=(16, 14) : grande figure pour rendre les 34 × 34 cellules lisibles.
-# annot=False : pas de chiffres dans les cases (34 classes = trop dense).
-# cmap='Blues' : palette monochrome ; diagonale sombre attendue.
-plt.figure(figsize=(16, 14))
-sns.heatmap(cm, annot=False, cmap='Blues',
-            xticklabels=encoder.classes_, yticklabels=encoder.classes_)
-plt.title("Matrice de confusion — Arbre de décision (34 classes)")
-plt.xlabel("Prédictions")
-plt.ylabel("Vérités")
-plt.xticks(rotation=90)
-plt.yticks(rotation=0)
-plt.tight_layout()
-plt.savefig("../saved_models/dt_confusion_matrix.png", dpi=150)
-plt.show()
+    recall = np.divide(
+        true_positive,
+        actual_count,
+        out=np.zeros_like(true_positive),
+        where=actual_count != 0
+    )
 
-# ============================================================
-# Partie 2 — Importance des caractéristiques (Gini)
-# ============================================================
-# dt.feature_importances_ : vecteur de 46 valeurs (une par feature),
-#   représentant la contribution totale de chaque variable à la réduction
-#   d'impureté de Gini dans tout l'arbre.
-# On associe chaque valeur à son nom de colonne (feature_cols), puis on
-# trie par ordre décroissant pour identifier les variables clés.
-imp = pd.Series(dt.feature_importances_, index=feature_cols).sort_values(ascending=False)
+    f1 = np.divide(
+        2 * precision * recall,
+        precision + recall,
+        out=np.zeros_like(precision),
+        where=(precision + recall) != 0
+    )
 
-# On garde uniquement les 15 premières pour un graphique lisible.
-top = imp.head(15)
+    total = cm.sum()
 
-# --- Tracé en barres horizontales ---
-# barh : barres horizontales (les noms des features sont plus lisibles).
-# top[::-1] : on inverse l'ordre pour que la plus importante soit en haut.
-# color='steelblue' : teinte sobre, lisible en impression.
-plt.figure(figsize=(9, 6))
-top[::-1].plot(kind='barh', color='steelblue')
-plt.title("Top 15 des caractéristiques les plus importantes (arbre de décision)")
-plt.xlabel("Importance (Gini)")
-plt.tight_layout()
-plt.savefig("../saved_models/dt_feature_importance.png", dpi=150)
-plt.show()
+    accuracy = (
+        true_positive.sum() / total
+        if total > 0 else 0.0
+    )
 
-# --- Affichage numérique du top 10 ---
-# Utile pour discuter dans le rapport : on attend typiquement IAT,
-# Protocol Type, syn_count, Tot size, ICMP… en tête.
-print("Top 10 features :\n", imp.head(10).round(4))
+    weighted_precision = (
+        np.sum(precision * actual_count) / total
+        if total > 0 else 0.0
+    )
 
-# %%
-# ============================================================
-# CELLULE 6 — Structure visuelle et règles textuelles de l'arbre
-# Rôle : visualiser les premiers niveaux de l'arbre entraîné (les 3 premiers
-#        niveaux suffisent à comprendre la logique de décision), puis
-#        exporter les règles if-then des 4 premiers niveaux dans un fichier
-#        texte pour l'annexe du rapport. L'arbre complet (profondeur 22,
-#        496 feuilles) est trop dense pour être affiché intégralement.
-# ============================================================
+    weighted_recall = (
+        np.sum(recall * actual_count) / total
+        if total > 0 else 0.0
+    )
 
-from sklearn.tree import plot_tree, export_text
+    weighted_f1 = (
+        np.sum(f1 * actual_count) / total
+        if total > 0 else 0.0
+    )
 
-# ============================================================
-# Partie 1 — Visualisation graphique de la structure (3 premiers niveaux)
-# ============================================================
-# plot_tree affiche chaque nœud interne avec :
-#   - la caractéristique testée + le seuil (ex. Protocol Type <= 0.542),
-#   - l'indice de Gini (impureté),
-#   - la proportion d'échantillons atteignant ce nœud,
-#   - la classe majoritaire (colorée selon filled=True).
-# max_depth=3 : on tronque l'affichage aux 3 premiers niveaux pour rester lisible.
-plt.figure(figsize=(24, 12))               # grande figure (arbre dense)
-plot_tree(
-    dt,
-    max_depth=3,                           # 3 premiers niveaux seulement
-    feature_names=feature_cols,            # noms des 46 caractéristiques
-    class_names=[str(c) for c in encoder.classes_],  # 34 classes lisibles
-    filled=True,                           # coloration selon la classe majoritaire
-    rounded=True,                          # coins arrondis (esthétique)
-    proportion=True,                       # proportions plutôt que comptes bruts (170 000)
-    impurity=True,                         # afficher l'indice de Gini
-    fontsize=7                             # taille réduite car arbre large
-)
-plt.title("Structure de l'arbre de décision (3 premiers niveaux sur 22)", fontsize=14)
-plt.tight_layout()
-# bbox_inches='tight' : évite de couper les nœuds aux extrémités.
-plt.savefig("../saved_models/dt_tree_structure.png", dpi=150, bbox_inches='tight')
-plt.show()
+    return {
+        "accuracy": float(accuracy),
 
-# ============================================================
-# Partie 2 — Export textuel des règles (4 premiers niveaux)
-# ============================================================
-# export_text produit un texte hiérarchique (|--- condition) qui lit
-# l'arbre comme une suite de règles if-then.
-# max_depth=4 : on limite à 4 niveaux pour l'annexe (lisibilité).
-rules_text = export_text(dt, feature_names=feature_cols, max_depth=4)
+        "macro_precision": float(np.mean(precision)),
 
-# Écriture dans un fichier texte UTF-8 pour le rapport LaTeX.
-with open("../saved_models/dt_rules_top4.txt", "w", encoding="utf-8") as f:
-    f.write(rules_text)
+        "macro_recall": float(np.mean(recall)),
 
-# --- Affichage d'un extrait pour vérification ---
-# On limite à 2500 caractères pour ne pas inonder le notebook.
-print("Règles (4 premiers niveaux) :\n")
-print(rules_text[:2500])
-print("\nFichier sauvegardé : ../saved_models/dt_rules_top4.txt")
+        "macro_f1": float(np.mean(f1)),
 
-# %%
-# ============================================================
-# CELLULE 7 — Évaluation binaire post-hoc et sauvegarde des métriques DT
-# Rôle : convertir les prédictions multiclasses de l'arbre en binaire
-#        (Benign vs Attack), calculer les quatre métriques binaires,
-#        décomposer la matrice de confusion en TP/TN/FP/FN, puis
-#        sauvegarder toutes les métriques dans dt_metrics.json.
-# ============================================================
+        "weighted_precision": float(weighted_precision),
 
-# --- 1. Identification dynamique de la classe "Benign" ---
-# On cherche la classe dont le nom contient "benign" (insensible à la casse),
-# puis on prend son indice (ex. 1 = "BenignTraffic").
-# Cette approche évite de coder en dur un indice, plus robuste.
-benign_idx = [i for i, c in enumerate(encoder.classes_) if "benign" in str(c).lower()][0]
+        "weighted_recall": float(weighted_recall),
 
-# --- 2. Conversion des étiquettes 34 classes en binaire ---
-# Règle : 0 = BenignTraffic (classe saine), 1 = Attack (toute autre classe).
-#   - y_test_bin : vérité terrain binaire
-#   - y_pred_bin : prédictions binaires de l'arbre
-y_test_bin = (y_test != benign_idx).astype(int)
-y_pred_bin = (y_pred != benign_idx).astype(int)
-
-# --- 3. Calcul des quatre métriques binaires ---
-# La classe positive est 1 (Attack) par défaut → précision, rappel et F1
-# portent sur la détection d'attaques (besoin d'un IDS).
-# zero_division=0 : évite les avertissements si aucun positif prédit.
-acc_b  = accuracy_score(y_test_bin, y_pred_bin)
-prec_b = precision_score(y_test_bin, y_pred_bin, zero_division=0)
-rec_b  = recall_score(y_test_bin, y_pred_bin, zero_division=0)
-f1_b   = f1_score(y_test_bin, y_pred_bin, zero_division=0)
-
-print(f"[Binaire] Accuracy={acc_b:.4f} Precision={prec_b:.4f} Recall={rec_b:.4f} F1={f1_b:.4f}")
-
-# --- 4. Décomposition de la matrice de confusion binaire (2 × 2) ---
-# confusion_matrix 2 × 2 : [[TN, FP], [FN, TP]].
-# ravel() aplatit la matrice et renvoie (TN, FP, FN, TP) dans cet ordre.
-cm_b = confusion_matrix(y_test_bin, y_pred_bin)
-tn, fp, fn, tp = cm_b.ravel()
-print(f"TP={tp} TN={tn} FP={fp} FN={fn}")
-
-# --- 5. Construction du dictionnaire complet de métriques DT ---
-# On regroupe dans un seul JSON :
-#   - configuration de l'arbre (max_depth, n_leaves)
-#   - accuracies train/validation
-#   - métriques multiclasses (34 classes)
-#   - métriques binaires + TP/TN/FP/FN
-# float(...) et int(...) convertissent les scalaires numpy en types
-# natifs Python (nécessaire pour la sérialisation JSON).
-metrics = {
-    "model": "DecisionTree",
-    "max_depth": int(best_depth),
-    "n_leaves": int(dt.get_n_leaves()),
-    "train_accuracy": float(train_acc),
-    "val_accuracy": float(val_acc),
-    "multiclass_34": {
-        "accuracy":  float(acc),
-        "precision": float(prec),
-        "recall":    float(rec),
-        "f1_score":  float(f1)
-    },
-    "binary": {
-        "accuracy":  float(acc_b),
-        "precision": float(prec_b),
-        "recall":    float(rec_b),
-        "f1_score":  float(f1_b),
-        "TP": int(tp), "TN": int(tn), "FP": int(fp), "FN": int(fn)
+        "weighted_f1": float(weighted_f1)
     }
+
+
+def evaluate_in_chunks(model, csv_path, chunk_size=100_000):
+
+    cm = np.zeros(
+        (n_classes, n_classes),
+        dtype=np.int64
+    )
+
+    total_samples = 0
+
+    start_time = time.time()
+
+    for chunk_number, chunk in enumerate(
+        pd.read_csv(csv_path, chunksize=chunk_size),
+        start=1
+    ):
+
+        X_chunk = chunk[feature_columns].to_numpy(
+            dtype=np.float32
+        )
+
+        y_chunk = chunk["label"].to_numpy(
+            dtype=np.int32
+        )
+
+        predictions = model.predict(X_chunk)
+
+        cm += confusion_matrix(
+            y_chunk,
+            predictions,
+            labels=np.arange(n_classes)
+        )
+
+        total_samples += len(y_chunk)
+
+        print(
+            f"Processed chunk {chunk_number} "
+            f"| Samples: {total_samples:,}"
+        )
+
+    elapsed_time = time.time() - start_time
+
+    metrics = metrics_from_confusion_matrix(cm)
+
+    metrics["samples"] = int(total_samples)
+
+    metrics["inference_time_seconds"] = float(elapsed_time)
+
+    return metrics, cm
+
+
+print("Evaluation helper functions created successfully!")
+
+# %%
+# ============================================
+# 9. VERIFY VALIDATION DATA
+# ============================================
+
+validation_rows = 0
+
+validation_classes = set()
+
+for chunk in pd.read_csv(
+    VAL_PATH,
+    chunksize=CHUNK_SIZE
+):
+
+    X_chunk = chunk[feature_columns].to_numpy(
+        dtype=np.float32
+    )
+
+    y_chunk = chunk["label"].to_numpy(
+        dtype=np.int32
+    )
+
+    assert X_chunk.shape[1] == n_features
+
+    assert np.all(np.isfinite(X_chunk))
+
+    assert y_chunk.min() >= 0
+    assert y_chunk.max() < n_classes
+
+    validation_rows += len(chunk)
+
+    validation_classes.update(
+        np.unique(y_chunk).tolist()
+    )
+
+print("Validation data verified successfully!")
+
+print("Validation samples:", f"{validation_rows:,}")
+
+print("Validation classes:", len(validation_classes))
+
+assert len(validation_classes) == n_classes
+
+# %%
+# ============================================
+# 10. DECISION TREE HYPERPARAMETER TUNING
+# ============================================
+
+depth_results = []
+
+best_model = None
+
+best_depth = None
+
+best_macro_f1 = -1.0
+
+best_validation_accuracy = -1.0
+
+for depth in DEPTH_VALUES:
+
+    print("\n" + "=" * 60)
+    print(f"Training Decision Tree with max_depth={depth}")
+    print("=" * 60)
+
+    # Create model
+    dt_model = DecisionTreeClassifier(
+        criterion="gini",
+        max_depth=depth,
+        min_samples_split=MIN_SAMPLES_SPLIT,
+        min_samples_leaf=MIN_SAMPLES_LEAF,
+        class_weight="balanced",
+        random_state=SEED
+    )
+
+    # Training
+    start_time = time.time()
+
+    dt_model.fit(
+        X_train,
+        y_train
+    )
+
+    training_time = time.time() - start_time
+
+    # Validation evaluation
+    val_metrics, val_cm = evaluate_in_chunks(
+        dt_model,
+        VAL_PATH,
+        CHUNK_SIZE
+    )
+
+    # Store results
+    result = {
+        "max_depth": depth,
+        "training_time_seconds": training_time,
+        "accuracy": val_metrics["accuracy"],
+        "macro_precision": val_metrics["macro_precision"],
+        "macro_recall": val_metrics["macro_recall"],
+        "macro_f1": val_metrics["macro_f1"],
+        "weighted_f1": val_metrics["weighted_f1"],
+        "inference_time_seconds": val_metrics[
+            "inference_time_seconds"
+        ]
+    }
+
+    depth_results.append(result)
+
+    print("\nValidation results:")
+    print("Accuracy:", f"{val_metrics['accuracy']:.6f}")
+    print("Macro-F1:", f"{val_metrics['macro_f1']:.6f}")
+    print("Weighted-F1:", f"{val_metrics['weighted_f1']:.6f}")
+
+    # Select best model using validation Macro-F1
+    is_better = (
+        val_metrics["macro_f1"] > best_macro_f1
+        or (
+            np.isclose(
+                val_metrics["macro_f1"],
+                best_macro_f1
+            )
+            and val_metrics["accuracy"] > best_validation_accuracy
+        )
+    )
+
+    if is_better:
+
+        best_macro_f1 = val_metrics["macro_f1"]
+
+        best_validation_accuracy = val_metrics["accuracy"]
+
+        best_depth = depth
+
+        best_model = dt_model
+
+        print("\nNew best model found!")
+
+    else:
+
+        del dt_model
+
+    print("\nCurrent best depth:", best_depth)
+    print("Current best Macro-F1:", f"{best_macro_f1:.6f}")
+
+
+print("\n" + "=" * 60)
+print("HYPERPARAMETER TUNING COMPLETED")
+print("=" * 60)
+
+print("Best depth:", best_depth)
+
+print("Best Validation Macro-F1:",
+      f"{best_macro_f1:.6f}")
+
+print("Best Validation Accuracy:",
+      f"{best_validation_accuracy:.6f}")
+
+assert best_model is not None
+
+# %%
+# ============================================
+# 11. SAVE HYPERPARAMETER RESULTS
+# ============================================
+
+depth_results_df = pd.DataFrame(depth_results)
+
+depth_results_df = depth_results_df.sort_values(
+    "max_depth"
+).reset_index(drop=True)
+
+depth_results_df.to_csv(
+    DEPTH_RESULTS_PATH,
+    index=False
+)
+
+print("Hyperparameter results saved successfully!")
+
+display(depth_results_df)
+
+print("\nSelected depth:", best_depth)
+
+# %%
+# ============================================
+# 12. VISUALIZE DEPTH SELECTION
+# ============================================
+
+fig, axes = plt.subplots(
+    1, 2,
+    figsize=(15, 5)
+)
+
+# Macro-F1
+axes[0].plot(
+    depth_results_df["max_depth"],
+    depth_results_df["macro_f1"],
+    marker="o",
+    label="Validation Macro-F1"
+)
+
+axes[0].axvline(
+    best_depth,
+    linestyle="--",
+    label=f"Best depth = {best_depth}"
+)
+
+axes[0].set_title("Decision Tree - Macro-F1 vs Max Depth")
+axes[0].set_xlabel("Maximum Depth")
+axes[0].set_ylabel("Macro-F1")
+axes[0].set_xticks(DEPTH_VALUES)
+axes[0].legend()
+axes[0].grid(alpha=0.3)
+
+# Accuracy
+axes[1].plot(
+    depth_results_df["max_depth"],
+    depth_results_df["accuracy"],
+    marker="o",
+    label="Validation Accuracy"
+)
+
+axes[1].axvline(
+    best_depth,
+    linestyle="--",
+    label=f"Best depth = {best_depth}"
+)
+
+axes[1].set_title("Decision Tree - Accuracy vs Max Depth")
+axes[1].set_xlabel("Maximum Depth")
+axes[1].set_ylabel("Accuracy")
+axes[1].set_xticks(DEPTH_VALUES)
+axes[1].legend()
+axes[1].grid(alpha=0.3)
+
+plt.tight_layout()
+
+depth_plot_path = (
+    RESULTS_DIR / "dt_depth_curve.png"
+)
+
+plt.savefig(
+    depth_plot_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+
+print("Depth selection plot saved:", depth_plot_path)
+
+# %%
+# ============================================
+# 13. SAVE BEST DECISION TREE MODEL
+# ============================================
+
+if best_model is None:
+    raise RuntimeError("No valid Decision Tree model was selected.")
+
+joblib.dump(
+    best_model,
+    BEST_MODEL_PATH
+)
+
+print("Best Decision Tree model saved successfully!")
+
+print("Model path:", BEST_MODEL_PATH.resolve())
+
+print("\nSelected hyperparameters:")
+
+print("Criterion:", best_model.criterion)
+
+print("Max depth:", best_model.max_depth)
+
+print("Min samples split:", best_model.min_samples_split)
+
+print("Min samples leaf:", best_model.min_samples_leaf)
+
+print("Class weight:", best_model.class_weight)
+
+print("\nNumber of tree nodes:", best_model.tree_.node_count)
+
+print("Actual tree depth:", best_model.tree_.max_depth)
+
+# %%
+# ============================================
+# 14. RELOAD AND VERIFY SAVED MODEL
+# ============================================
+
+loaded_dt_model = joblib.load(BEST_MODEL_PATH)
+
+# Test prediction on a few training samples
+sample_predictions = loaded_dt_model.predict(
+    X_train[:10]
+)
+
+print("Saved model loaded successfully!")
+
+print("Sample predictions:", sample_predictions)
+
+print("Expected labels:", y_train[:10])
+
+assert len(sample_predictions) == 10
+
+assert loaded_dt_model.n_features_in_ == n_features
+
+assert loaded_dt_model.n_classes_ == n_classes
+
+print("\nModel verification passed!")
+
+# %%
+# ============================================
+# 15. FINAL VALIDATION EVALUATION
+# ============================================
+
+validation_metrics, val_cm = evaluate_in_chunks(
+    loaded_dt_model,
+    VAL_PATH,
+    CHUNK_SIZE
+)
+
+print("\nDECISION TREE - VALIDATION RESULTS")
+print("=" * 55)
+
+for metric, value in validation_metrics.items():
+
+    if isinstance(value, float):
+
+        print(f"{metric:30s}: {value:.6f}")
+
+    else:
+
+        print(f"{metric:30s}: {value:,}")
+
+# %%
+# ============================================
+# 16. VALIDATION CLASSIFICATION REPORT
+# ============================================
+
+val_precision = precision_score(
+    np.repeat(np.arange(n_classes), 0),
+    np.array([], dtype=np.int32),
+    average="macro",
+    zero_division=0
+) if False else None
+
+# Reconstruct per-class metrics from confusion matrix
+val_tp = np.diag(val_cm)
+
+val_support = val_cm.sum(axis=1)
+
+val_predicted = val_cm.sum(axis=0)
+
+val_precision_per_class = np.divide(
+    val_tp,
+    val_predicted,
+    out=np.zeros(n_classes, dtype=float),
+    where=val_predicted != 0
+)
+
+val_recall_per_class = np.divide(
+    val_tp,
+    val_support,
+    out=np.zeros(n_classes, dtype=float),
+    where=val_support != 0
+)
+
+val_f1_per_class = np.divide(
+    2 * val_precision_per_class * val_recall_per_class,
+    val_precision_per_class + val_recall_per_class,
+    out=np.zeros(n_classes, dtype=float),
+    where=(
+        val_precision_per_class + val_recall_per_class
+    ) != 0
+)
+
+val_report_df = pd.DataFrame({
+    "precision": val_precision_per_class,
+    "recall": val_recall_per_class,
+    "f1-score": val_f1_per_class,
+    "support": val_support
+}, index=class_names)
+
+val_report_path = (
+    RESULTS_DIR / "dt_validation_classification_report.csv"
+)
+
+val_report_df.to_csv(val_report_path)
+
+display(val_report_df)
+
+print("\nValidation report saved:", val_report_path)
+
+# %%
+# ============================================
+# 17. VALIDATION CONFUSION MATRIX
+# ============================================
+
+val_cm_normalized = np.divide(
+    val_cm.astype(np.float64),
+    val_cm.sum(axis=1, keepdims=True),
+    out=np.zeros_like(val_cm, dtype=np.float64),
+    where=val_cm.sum(axis=1, keepdims=True) != 0
+)
+
+plt.figure(figsize=(18, 15))
+
+sns.heatmap(
+    val_cm_normalized,
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.title(
+    "Decision Tree - Validation Normalized Confusion Matrix"
+)
+
+plt.xlabel("Predicted Class")
+
+plt.ylabel("True Class")
+
+plt.xticks(rotation=90)
+
+plt.yticks(rotation=0)
+
+plt.tight_layout()
+
+val_cm_path = (
+    RESULTS_DIR / "dt_validation_confusion_matrix.png"
+)
+
+plt.savefig(
+    val_cm_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+
+print("Validation confusion matrix saved:", val_cm_path)
+
+# %%
+# ============================================
+# 18. FINAL TEST EVALUATION
+# ============================================
+
+test_metrics, test_cm = evaluate_in_chunks(
+    loaded_dt_model,
+    TEST_PATH,
+    CHUNK_SIZE
+)
+
+print("\nDECISION TREE - TEST RESULTS")
+print("=" * 55)
+
+for metric, value in test_metrics.items():
+
+    if isinstance(value, float):
+
+        print(f"{metric:30s}: {value:.6f}")
+
+    else:
+
+        print(f"{metric:30s}: {value:,}")
+
+# %%
+# ============================================
+# 19. TEST CLASSIFICATION REPORT
+# ============================================
+
+test_tp = np.diag(test_cm)
+
+test_support = test_cm.sum(axis=1)
+
+test_predicted = test_cm.sum(axis=0)
+
+test_precision_per_class = np.divide(
+    test_tp,
+    test_predicted,
+    out=np.zeros(n_classes, dtype=float),
+    where=test_predicted != 0
+)
+
+test_recall_per_class = np.divide(
+    test_tp,
+    test_support,
+    out=np.zeros(n_classes, dtype=float),
+    where=test_support != 0
+)
+
+test_f1_per_class = np.divide(
+    2 * test_precision_per_class * test_recall_per_class,
+    test_precision_per_class + test_recall_per_class,
+    out=np.zeros(n_classes, dtype=float),
+    where=(
+        test_precision_per_class + test_recall_per_class
+    ) != 0
+)
+
+test_report_df = pd.DataFrame({
+    "precision": test_precision_per_class,
+    "recall": test_recall_per_class,
+    "f1-score": test_f1_per_class,
+    "support": test_support
+}, index=class_names)
+
+test_report_path = (
+    RESULTS_DIR / "dt_test_classification_report.csv"
+)
+
+test_report_df.to_csv(test_report_path)
+
+display(test_report_df)
+
+print("\nTest report saved:", test_report_path)
+
+# %%
+# ============================================
+# 20. TEST CONFUSION MATRIX
+# ============================================
+
+test_cm_normalized = np.divide(
+    test_cm.astype(np.float64),
+    test_cm.sum(axis=1, keepdims=True),
+    out=np.zeros_like(test_cm, dtype=np.float64),
+    where=test_cm.sum(axis=1, keepdims=True) != 0
+)
+
+plt.figure(figsize=(18, 15))
+
+sns.heatmap(
+    test_cm_normalized,
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.title(
+    "Decision Tree - Test Normalized Confusion Matrix"
+)
+
+plt.xlabel("Predicted Class")
+
+plt.ylabel("True Class")
+
+plt.xticks(rotation=90)
+
+plt.yticks(rotation=0)
+
+plt.tight_layout()
+
+test_cm_path = (
+    RESULTS_DIR / "dt_test_confusion_matrix.png"
+)
+
+plt.savefig(
+    test_cm_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+
+print("Test confusion matrix saved:", test_cm_path)
+
+# %%
+# ============================================
+# 21. FEATURE IMPORTANCE
+# ============================================
+
+feature_importance_df = pd.DataFrame({
+    "Feature": feature_columns,
+    "Importance": loaded_dt_model.feature_importances_
+})
+
+feature_importance_df = feature_importance_df.sort_values(
+    by="Importance",
+    ascending=False
+).reset_index(drop=True)
+
+print("Top 20 Important Features:")
+
+display(feature_importance_df.head(20))
+
+importance_csv_path = (
+    RESULTS_DIR / "dt_feature_importance.csv"
+)
+
+feature_importance_df.to_csv(
+    importance_csv_path,
+    index=False
+)
+
+print("\nFeature importance saved:", importance_csv_path)
+
+# %%
+# ============================================
+# 22. FEATURE IMPORTANCE VISUALIZATION
+# ============================================
+
+top_features = feature_importance_df.head(20)
+
+plt.figure(figsize=(12, 8))
+
+sns.barplot(
+    data=top_features,
+    x="Importance",
+    y="Feature"
+)
+
+plt.title("Decision Tree - Top 20 Feature Importances")
+
+plt.xlabel("Importance Score")
+
+plt.ylabel("Feature")
+
+plt.tight_layout()
+
+importance_plot_path = (
+    RESULTS_DIR / "dt_feature_importance.png"
+)
+
+plt.savefig(
+    importance_plot_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+
+print("Feature importance plot saved:", importance_plot_path)
+
+# %%
+# ============================================
+# 23. EXPORT DECISION TREE RULES
+# ============================================
+
+tree_rules = export_text(
+    loaded_dt_model,
+    feature_names=feature_columns,
+    max_depth=5
+)
+
+rules_path = RESULTS_DIR / "dt_tree_rules.txt"
+
+with open(
+    rules_path,
+    "w",
+    encoding="utf-8"
+) as file:
+
+    file.write(tree_rules)
+
+print("Decision Tree rules saved successfully!")
+
+print("\nFirst rules:")
+print(tree_rules[:5000])
+
+print("\nRules file:", rules_path)
+
+# %%
+# ============================================
+# 24. SAVE EXPERIMENT SUMMARY
+# ============================================
+
+experiment_summary = {
+
+    "model_name": "Decision Tree",
+
+    "dataset": "CICIoT2023",
+
+    "number_of_features": int(n_features),
+
+    "number_of_classes": int(n_classes),
+
+    "training_samples": int(len(y_train)),
+
+    "validation_samples": int(validation_metrics["samples"]),
+
+    "test_samples": int(test_metrics["samples"]),
+
+    "preprocessing": {
+        "scaling": "Applied during preprocessing",
+        "smote": False,
+        "class_weighting": "balanced"
+    },
+
+    "hyperparameters": {
+
+        "criterion": loaded_dt_model.criterion,
+
+        "max_depth": int(best_depth),
+
+        "min_samples_split": int(MIN_SAMPLES_SPLIT),
+
+        "min_samples_leaf": int(MIN_SAMPLES_LEAF),
+
+        "class_weight": "balanced",
+
+        "random_state": int(SEED)
+    },
+
+    "tree_information": {
+
+        "actual_depth": int(loaded_dt_model.tree_.max_depth),
+
+        "number_of_nodes": int(loaded_dt_model.tree_.node_count),
+
+        "number_of_leaves": int(loaded_dt_model.tree_.n_leaves)
+    },
+
+    "validation_metrics": {
+        key: float(value)
+        for key, value in validation_metrics.items()
+        if isinstance(value, (int, float, np.integer, np.floating))
+    },
+
+    "test_metrics": {
+        key: float(value)
+        for key, value in test_metrics.items()
+        if isinstance(value, (int, float, np.integer, np.floating))
+    },
+
+    "methodological_note": (
+        "The Decision Tree model was trained using the sampled "
+        "training dataset. Class weighting was used to address "
+        "class imbalance. Hyperparameter selection was based "
+        "on validation Macro-F1. The independent test dataset "
+        "was used only for final evaluation."
+    )
 }
 
-# --- 6. Écriture du fichier JSON ---
-# indent=4 : fichier lisible pour débogage et rapport.
-# dt_metrics.json sera relu par 04_model_comparison.ipynb (mise à jour
-# avec le 3e modèle) et par l'API Django.
-with open("../saved_models/dt_metrics.json", "w") as f:
-    json.dump(metrics, f, indent=4)
+with open(
+    SUMMARY_PATH,
+    "w",
+    encoding="utf-8"
+) as file:
 
-# --- 7. Confirmation visuelle ---
-print(json.dumps(metrics, indent=4))
+    json.dump(
+        experiment_summary,
+        file,
+        indent=4,
+        ensure_ascii=False
+    )
 
-# %%
-# ============================================================
-# CELLULE 8 — Graphiques comparatifs à trois modèles (CNN, LSTM, DT)
-# Rôle : charger les trois fichiers de métriques (cnn_metrics.json,
-#        lstm_metrics.json, dt_metrics.json) et tracer deux diagrammes
-#        en barres groupées :
-#          - partie 1 : comparaison multiclasse (34 classes)
-#          - partie 2 : comparaison binaire (Benign vs Attack)
-#        Chaque métrique affiche trois barres côte à côte.
-# ============================================================
+print("Experiment summary saved successfully!")
 
-# --- 1. Relecture des trois fichiers de métriques ---
-# cnn_metrics / lstm_metrics contiennent directement accuracy/precision/recall/f1.
-# dt_metrics a une structure plus riche (multiclass_34 + binary + TP/TN/FP/FN).
-with open("../saved_models/cnn_metrics.json")  as f: m_cnn  = json.load(f)
-with open("../saved_models/lstm_metrics.json") as f: m_lstm = json.load(f)
-with open("../saved_models/dt_metrics.json")   as f: m_dt   = json.load(f)
-
-# ============================================================
-# Partie 1 — Comparaison multiclasse (34 classes)
-# ============================================================
-# Étiquettes des quatre métriques affichées en abscisse.
-labels = ["Accuracy", "Precision (weighted)", "Recall (weighted)", "F1 (weighted)"]
-
-# Extraction des valeurs pour chaque modèle.
-# Pour DT, les valeurs sont dans le sous-dictionnaire "multiclass_34".
-cnn_v  = [m_cnn["accuracy"],  m_cnn["precision"],  m_cnn["recall"],  m_cnn["f1_score"]]
-lstm_v = [m_lstm["accuracy"], m_lstm["precision"], m_lstm["recall"], m_lstm["f1_score"]]
-dt_v   = [m_dt["multiclass_34"]["accuracy"],  m_dt["multiclass_34"]["precision"],
-          m_dt["multiclass_34"]["recall"],    m_dt["multiclass_34"]["f1_score"]]
-
-# --- Tracé des trois groupes de barres ---
-# x : positions [0, 1, 2, 3] ; w=0.26 → largeur d'une barre (3 barres par groupe).
-# Trois décalages : -w (CNN), 0 (LSTM), +w (DT).
-x = np.arange(len(labels)); w = 0.26
-plt.figure(figsize=(11, 5))
-b1 = plt.bar(x - w, cnn_v,  w, label="CNN",              color="#2E86DE")
-b2 = plt.bar(x,     lstm_v, w, label="LSTM",             color="#EE5A24")
-b3 = plt.bar(x + w, dt_v,   w, label="Arbre de décision", color="#27AE60")
-
-# Annotation de chaque barre avec sa valeur à 3 décimales.
-for bars in (b1, b2, b3):
-    for b in bars:
-        plt.annotate(f"{b.get_height():.3f}",
-                     xy=(b.get_x()+b.get_width()/2, b.get_height()),
-                     xytext=(0,3), textcoords="offset points",
-                     ha='center', fontsize=8)
-
-# Habillage et sauvegarde.
-plt.xticks(x, labels, rotation=15)
-plt.ylim(0, 1.0)                  # échelle fixe pour comparaison équitable
-plt.ylabel("Score")
-plt.title("Comparaison CNN vs LSTM vs Arbre de décision (34 classes)")
-plt.legend()
-plt.grid(axis='y', linestyle='--', alpha=0.4)
-plt.tight_layout()
-plt.savefig("../saved_models/cnn_vs_lstm_dt_metrics.png", dpi=150)
-plt.show()
-
-# ============================================================
-# Partie 2 — Comparaison binaire (Benign vs Attack)
-# ============================================================
-# ATTENTION : m_cnn / m_lstm ne contiennent QUE les métriques multiclasses.
-# Les valeurs binaires de CNN et LSTM sont stockées dans model_comparison.json
-# (écrit dans 04_model_comparison.ipynb). On les relit ici.
-labels_b = ["Accuracy", "Precision", "Recall", "F1"]
-cnn_b  = [m_cnn["accuracy"],  m_cnn["precision"],  m_cnn["recall"],  m_cnn["f1_score"]]
-# ↑ ligne temporaire (écrasée juste après) : gardée pour la lisibilité.
-# On relit les valeurs binaires réelles depuis model_comparison.json :
-with open("../saved_models/model_comparison.json") as f:
-    comp = json.load(f)
-# bin_rows : dictionnaire {nom_modele: {accuracy, precision, recall, f1_score}}
-bin_rows = {r["Model"]: r for r in comp["binary_benign_vs_attack"]}
-cnn_b  = [bin_rows["CNN"]["accuracy"],  bin_rows["CNN"]["precision"],
-          bin_rows["CNN"]["recall"],    bin_rows["CNN"]["f1_score"]]
-lstm_b = [bin_rows["LSTM"]["accuracy"], bin_rows["LSTM"]["precision"],
-          bin_rows["LSTM"]["recall"],   bin_rows["LSTM"]["f1_score"]]
-# Pour DT, les métriques binaires sont dans dt_metrics.json (sous "binary").
-dt_b   = [m_dt["binary"]["accuracy"],  m_dt["binary"]["precision"],
-          m_dt["binary"]["recall"],    m_dt["binary"]["f1_score"]]
-
-# --- Tracé des trois groupes de barres binaires ---
-x = np.arange(len(labels_b))
-plt.figure(figsize=(10, 5))
-b1 = plt.bar(x - w, cnn_b,  w, label="CNN",              color="#2E86DE")
-b2 = plt.bar(x,     lstm_b, w, label="LSTM",             color="#EE5A24")
-b3 = plt.bar(x + w, dt_b,   w, label="Arbre de décision", color="#27AE60")
-
-# Annotation des valeurs.
-for bars in (b1, b2, b3):
-    for b in bars:
-        plt.annotate(f"{b.get_height():.3f}",
-                     xy=(b.get_x()+b.get_width()/2, b.get_height()),
-                     xytext=(0,3), textcoords="offset points",
-                     ha='center', fontsize=8)
-
-# Habillage et sauvegarde.
-plt.xticks(x, labels_b)
-plt.ylim(0, 1.0)
-plt.ylabel("Score")
-plt.title("Comparaison binaire (Benign vs Attack) — CNN vs LSTM vs Arbre de décision")
-plt.legend()
-plt.grid(axis='y', linestyle='--', alpha=0.4)
-plt.tight_layout()
-plt.savefig("../saved_models/cnn_vs_lstm_dt_binary_metrics.png", dpi=150)
-plt.show()
+print("Summary path:", SUMMARY_PATH.resolve())
 
 # %%
-# ============================================================
-# Sauvegarde du modèle DecisionTree pour l'API Django
-# ============================================================
-import joblib
-joblib.dump(dt, "../saved_models/dt_model.pkl")
-print("✅ DecisionTree model saved: ../saved_models/dt_model.pkl")
+# ============================================
+# 25. VERIFY ALL DECISION TREE OUTPUT FILES
+# ============================================
+
+expected_output_files = [
+
+    BEST_MODEL_PATH,
+
+    DEPTH_RESULTS_PATH,
+
+    depth_plot_path,
+
+    val_report_path,
+
+    val_cm_path,
+
+    test_report_path,
+
+    test_cm_path,
+
+    importance_csv_path,
+
+    importance_plot_path,
+
+    rules_path,
+
+    SUMMARY_PATH
+]
+
+print("DECISION TREE OUTPUT FILES")
+print("=" * 60)
+
+all_files_exist = True
+
+for file_path in expected_output_files:
+
+    exists = file_path.exists()
+
+    print(
+        f"{'OK' if exists else 'MISSING'}: "
+        f"{file_path.name}"
+    )
+
+    if not exists:
+        all_files_exist = False
+
+assert all_files_exist, (
+    "Some Decision Tree output files are missing!"
+)
+
+print("\nAll Decision Tree output files verified successfully!")
+
+# %%
+from sklearn.tree import export_text
+
+# Export the complete decision tree rules
+full_tree_rules = export_text(
+    best_model,
+    feature_names=feature_columns,
+    max_depth=20
+)
+
+# Save complete rules
+full_rules_path = RESULTS_DIR / "dt_tree_rules_full.txt"
+
+with open(full_rules_path, "w", encoding="utf-8") as f:
+    f.write(full_tree_rules)
+
+print("Full Decision Tree rules exported successfully!")
+print("Saved to:", full_rules_path)
+print("Number of lines:", len(full_tree_rules.splitlines()))
 
 

@@ -1,495 +1,1452 @@
 # %%
+
 # ============================================================
-# CELLULE 1 — Importation des bibliothèques nécessaires
-# Rôle : charger les outils utilisés dans tout le notebook
-#        (manipulation de données, calcul numérique, visualisation,
-#         et gestion des chemins de fichiers).
+# CELL 1 — CONFIGURATION ET VERIFICATION DES DONNEES BRUTES
 # ============================================================
 
-# --- Manipulation de données tabulaires ---
-# pandas : lecture/écriture des CSV, filtrage, groupby, etc.
+from pathlib import Path
 import pandas as pd
-
-# --- Calcul numérique ---
-# numpy : opérations vectorielles, tableaux, génération aléatoire
 import numpy as np
+from collections import Counter
 
-# --- Visualisation ---
-# matplotlib : graphiques de base (courbes, histogrammes, matrices)
-import matplotlib.pyplot as plt
-# seaborn : graphiques statistiques (heatmaps, distributions) construits sur matplotlib
-import seaborn as sns
+# Ce chemin est relatif au dossier Data_and_AI/notebooks
+RAW_ROOT = Path("../data/raw_data/CICIOT23")
 
-# --- Gestion des fichiers et des chemins ---
-# os : vérifier l'existence d'un fichier, construire des chemins,
-#      lister un répertoire, etc.
-import os
+DATASETS = {
+    "train": RAW_ROOT / "train" / "train.csv",
+    "validation": RAW_ROOT / "validation" / "validation.csv",
+    "test": RAW_ROOT / "test" / "test.csv",
+}
 
-# %%
-# ============================================================
-# CELLULE 2 — Définition et vérification des chemins des données brutes
-# Rôle : localiser les trois fichiers CSV (train / test / validation)
-#        du jeu de données CICIoT2023 et vérifier leur présence
-#        avant toute lecture, pour éviter une erreur plus loin.
-# ============================================================
+print("Current working directory:", Path.cwd().resolve())
+print("\nVerification des fichiers :")
 
-# --- 1. Chemins des trois ensembles du jeu de données ---
-# Les chemins sont relatifs au dossier du notebook (Data_and_AI/notebooks/).
-# "../" remonte d'un niveau vers Data_and_AI/, puis "data/raw_data/CICIOT23/"
-# pointe vers les fichiers bruts fournis par Neto et al. (2023).
-train_path      = "../data/raw_data/CICIOT23/train/train.csv"
-test_path       = "../data/raw_data/CICIOT23/test/test.csv"
-validation_path = "../data/raw_data/CICIOT23/validation/validation.csv"
+for split, path in DATASETS.items():
+    print(f"{split:12} : {path.resolve()}")
+    print("              Existe :", path.is_file())
 
-# --- 2. Vérification de l'existence des fichiers ---
-# os.path.exists() renvoie True si le fichier est présent, False sinon.
-# Cette étape sert de "sanity check" avant de charger plusieurs millions
-# de lignes : on veut détecter immédiatement une erreur de chemin.
-print(os.path.exists(train_path))       # attendu : True
-print(os.path.exists(test_path))        # attendu : True
-print(os.path.exists(validation_path))  # attendu : True
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Fichier introuvable pour {split}: {path.resolve()}"
+        )
+
+print("\nTous les fichiers CSV sont accessibles.")
+
 
 # %%
+
 # ============================================================
-# CELLULE 3 — Aperçu rapide du fichier d'entraînement
-# Rôle : lire uniquement les 5 premières lignes de train.csv
-#        pour inspecter la structure des colonnes et les types
-#        de valeurs, sans charger tout le fichier (plusieurs Go).
+# CELL 2 — AUDIT DES COLONNES
 # ============================================================
 
-# --- 1. Lecture d'un échantillon (5 lignes) ---
-# Le paramètre nrows=5 limite la lecture aux 5 premiers enregistrements :
-# cela permet une inspection rapide et peu coûteuse en mémoire.
-# Sans nrows, pandas chargerait l'intégralité de train.csv (≈5,5 M lignes).
-train = pd.read_csv(train_path, nrows=5)
+headers = {}
 
-# --- 2. Affichage des 5 premières lignes ---
-# head() montre les colonnes, les types apparents et les valeurs.
-# Objectif : vérifier les noms de colonnes (46 features + 1 label),
-#            repérer d'éventuelles colonnes non numériques,
-#            et confirmer la présence de la colonne cible "label".
-train.head()
+for split, path in DATASETS.items():
+    df_header = pd.read_csv(path, nrows=0)
+    headers[split] = list(df_header.columns)
+
+    print(f"\n{split.upper()}")
+    print("Nombre de colonnes :", len(headers[split]))
+    print("Premieres colonnes :", headers[split][:5])
+    print("Derniere colonne   :", headers[split][-1])
+
+# Vérifier la présence de la cible
+for split, columns in headers.items():
+    if "label" not in columns:
+        raise ValueError(
+            f"La colonne 'label' est absente de {split}."
+        )
+
+# Vérifier la cohérence des colonnes entre les splits
+reference_features = [
+    col for col in headers["train"] if col != "label"
+]
+
+for split in ["validation", "test"]:
+    current_features = [
+        col for col in headers[split] if col != "label"
+    ]
+
+    if set(current_features) != set(reference_features):
+        raise ValueError(
+            f"Les features de {split} ne correspondent pas à train."
+        )
+
+print("\nNombre de features :", len(reference_features))
+print("Ordre de référence :", reference_features)
+print("\nStructure des colonnes vérifiée.")
+
+
 
 # %%
+
 # ============================================================
-# CELLULE 4 — Aperçu étendu du fichier d'entraînement (10 lignes)
-# Rôle : relire un échantillon légèrement plus grand (10 lignes)
-#        de train.csv pour confirmer la structure des colonnes,
-#        la nature des valeurs et la présence de la colonne cible.
+# CELL 3 — AUDIT COMPLET PAR CHUNKS
 # ============================================================
 
-# --- 1. Lecture d'un échantillon de 10 lignes ---
-# nrows=10 limite la lecture aux 10 premiers enregistrements :
-# inspection rapide et peu coûteuse en mémoire (le fichier complet
-# contient plusieurs millions de lignes).
-train = pd.read_csv(train_path, nrows=10)
+CHUNK_SIZE = 100_000
 
-# --- 2. Affichage des 10 premières lignes ---
-# head() permet de vérifier :
-#   - les noms exacts des 46 caractéristiques + la colonne "label",
-#   - les types de valeurs (numériques, entiers, flottants),
-#   - la cohérence des étiquettes de classe (ex. DDoS-ACK_Fragmentation).
-train.head()
+audit_results = {}
+
+for split, path in DATASETS.items():
+
+    print(f"\n{'=' * 55}")
+    print(f"AUDIT : {split.upper()}")
+    print(f"{'=' * 55}")
+
+    total_rows = 0
+    class_counter = Counter()
+
+    missing_counter = Counter()
+    infinite_counter = Counter()
+    invalid_numeric_counter = Counter()
+
+    reader = pd.read_csv(
+        path,
+        chunksize=CHUNK_SIZE,
+        low_memory=False
+    )
+
+    for chunk_number, chunk in enumerate(reader, start=1):
+
+        total_rows += len(chunk)
+
+        # Distribution des classes
+        class_counter.update(
+            chunk["label"].astype(str).value_counts().to_dict()
+        )
+
+        features = chunk.drop(columns=["label"])
+
+        # Valeurs manquantes
+        missing = features.isna().sum()
+        for col, count in missing.items():
+            missing_counter[col] += int(count)
+
+        # Vérification numérique et valeurs infinies
+        for col in features.columns:
+
+            original = features[col]
+
+            numeric = pd.to_numeric(
+                original,
+                errors="coerce"
+            )
+
+            invalid = (
+                original.notna()
+                & numeric.isna()
+            )
+
+            invalid_count = int(invalid.sum())
+
+            if invalid_count:
+                invalid_numeric_counter[col] += invalid_count
+
+            infinite_count = int(
+                np.isinf(numeric).sum()
+            )
+
+            if infinite_count:
+                infinite_counter[col] += infinite_count
+
+        if chunk_number % 10 == 0:
+            print(
+                f"Chunks traites: {chunk_number} | "
+                f"Lignes: {total_rows:,}"
+            )
+
+    audit_results[split] = {
+        "rows": total_rows,
+        "classes": class_counter,
+        "missing": missing_counter,
+        "infinite": infinite_counter,
+        "invalid_numeric": invalid_numeric_counter,
+    }
+
+    print("\nNombre total de lignes :", f"{total_rows:,}")
+    print("Nombre de classes :", len(class_counter))
+
+    print("\nDistribution des classes :")
+    for label, count in sorted(class_counter.items()):
+        print(f"{label:40} {count:>12,}")
+
+    print("\nTotal NaN :", sum(missing_counter.values()))
+    print("Total Inf :", sum(infinite_counter.values()))
+    print(
+        "Total valeurs non numeriques :",
+        sum(invalid_numeric_counter.values())
+    )
+
+print("\nAudit termine.")
+
+
 
 # %%
+
 # ============================================================
-# CELLULE 5 — Configuration de l'affichage pandas et aperçu de 50 lignes
-# Rôle : élargir les options d'affichage pour voir toutes les colonnes
-#        et un nombre étendu de lignes sans troncature, puis afficher
-#        un échantillon de 50 lignes de train.
+# CELL 4 — COMPARAISON DES DISTRIBUTIONS
 # ============================================================
 
+all_classes = sorted(
+    set().union(
+        *[
+            set(audit_results[split]["classes"].keys())
+            for split in DATASETS
+        ]
+    )
+)
+
+distribution_df = pd.DataFrame(index=all_classes)
+
+for split in DATASETS:
+    counts = audit_results[split]["classes"]
+
+    distribution_df[split] = [
+        counts.get(label, 0)
+        for label in all_classes
+    ]
+
+distribution_df["total"] = distribution_df.sum(axis=1)
+
+print("Distribution des classes dans les trois ensembles :")
+display(distribution_df)
+
+print("\nNombre de classes par ensemble :")
+
+for split in DATASETS:
+    print(
+        split,
+        "=>",
+        len(audit_results[split]["classes"])
+    )
+
+print("\nNombre total de classes :", len(all_classes))
+
+
+
+# %%
+import numpy as np
 import pandas as pd
+from pathlib import Path
 
-# --- 1. Configuration globale de l'affichage pandas ---
-# display.max_columns = None → afficher TOUTES les colonnes (aucune troncature "…")
-# display.max_rows    = 50   → autoriser jusqu'à 50 lignes affichées
-# display.width       = 1000 → largeur totale du tableau en caractères
-pd.set_option('display.max_columns', None)
-pd.set_option('display.max_rows', 50)
-pd.set_option('display.width', 1000)
+RAW_ROOT = Path("../data/raw_data/CICIOT23")
 
-# --- 2. Affichage des 50 premières lignes ---
-# L'inspection visuelle vérifie :
-#   - la cohérence des valeurs numériques,
-#   - la présence de zéros / valeurs extrêmes,
-#   - la distribution apparente des étiquettes de classe,
-#   - l'ordre des colonnes avant prétraitement.
-train.head(50)
+VALIDATION_PATH = RAW_ROOT / "validation" / "validation.csv"
+TEST_PATH = RAW_ROOT / "test" / "test.csv"
 
-# %%
-# ============================================================
-# CELLULE 6 — Chargement complet de train.csv et vérification des dimensions
-# Rôle : charger l'intégralité du fichier d'entraînement, puis afficher
-#        sa forme (lignes × colonnes), son nombre de lignes et la taille
-#        du fichier sur le disque pour évaluer l'empreinte mémoire.
-# ============================================================
+CHUNK_SIZE = 100_000
 
-# --- 1. Lecture complète du fichier d'entraînement ---
-# Contrairement aux cellules précédentes (nrows=5 ou 10), on charge ici
-# tout le fichier : opération coûteuse en mémoire et en temps.
-# À exécuter une seule fois, puis réutiliser la variable "train".
-train = pd.read_csv(train_path)  # sans nrows → lecture complète
+def calculate_hashes(file_path):
+    hashes = []
 
-# --- 2. Dimensions du DataFrame ---
-# train.shape renvoie un tuple (nombre_de_lignes, nombre_de_colonnes).
-# Attendu : (5491971, 47) → 46 caractéristiques + 1 colonne cible "label".
-print("Shape de train:", train.shape)
+    for chunk in pd.read_csv(
+        file_path,
+        chunksize=CHUNK_SIZE,
+        low_memory=False
+    ):
+        # Hash des 46 features + label
+        chunk_hashes = pd.util.hash_pandas_object(
+            chunk,
+            index=False
+        ).to_numpy(dtype=np.uint64)
 
-# --- 3. Nombre exact de lignes ---
-# len(train) équivaut à train.shape[0].
-print("Nombre de lignes:", len(train))
+        hashes.append(chunk_hashes)
 
-# --- 4. Taille du fichier sur le disque ---
-# os.path.getsize() renvoie la taille en octets.
-# On divise par 1024² pour l'exprimer en méga-octets (Mo).
-# Utile pour justifier les choix de traitement par lots ou d'échantillonnage.
-import os
-print("Taille du fichier (Mo):", os.path.getsize(train_path) / (1024*1024))
+    return np.concatenate(hashes)
 
-# %%
-# ============================================================
-# CELLULE 7 — Configuration d'affichage et aperçu étendu de train
-# Rôle : ajuster les options d'affichage pandas pour visualiser
-#        toutes les colonnes et jusqu'à 60 lignes sans troncature,
-#        puis afficher proprement les 50 premières lignes via display().
-# ============================================================
 
-import pandas as pd
+print("Calcul des empreintes de Validation...")
+validation_hashes = calculate_hashes(VALIDATION_PATH)
 
-# --- 1. Options d'affichage pandas ---
-# max_columns = None → aucune colonne tronquée (affiche les 47 colonnes)
-# max_rows    = 60   → jusqu'à 60 lignes affichées
-# width       = 1000 → largeur totale du tableau en caractères
-pd.set_option('display.max_columns', None)
-pd.set_option('display.max_rows', 60)
-pd.set_option('display.width', 1000)
+print("Calcul des empreintes de Test...")
+test_hashes = calculate_hashes(TEST_PATH)
 
-# --- 2. Affichage des 50 premières lignes ---
-# Contrairement à train.head() seul (qui renvoie l'objet et l'affiche),
-# display() force un rendu HTML propre dans Jupyter, plus lisible.
-# Objectif : vérifier visuellement la cohérence des 46 caractéristiques
-#            et de la colonne cible "label" avant prétraitement.
-display(train.head(50))
+# Doublons internes
+validation_duplicates = (
+    pd.Series(validation_hashes).duplicated().sum()
+)
+
+test_duplicates = (
+    pd.Series(test_hashes).duplicated().sum()
+)
+
+# Enregistrements présents dans les deux ensembles
+shared_hashes = np.intersect1d(
+    validation_hashes,
+    test_hashes
+)
+
+validation_test_overlap = np.isin(
+    validation_hashes,
+    shared_hashes
+).sum()
+
+test_validation_overlap = np.isin(
+    test_hashes,
+    shared_hashes
+).sum()
+
+print("\n========== RESULTATS ==========")
+
+print("Doublons internes Validation :", validation_duplicates)
+print("Doublons internes Test       :", test_duplicates)
+
+print("Empreintes communes uniques  :", len(shared_hashes))
+print("Lignes Validation concernées :", validation_test_overlap)
+print("Lignes Test concernées       :", test_validation_overlap)
 
 # %%
-# ============================================================
-# CELLULE 8 — Contrôle de la qualité des données et distribution des classes
-# Rôle : vérifier la forme du DataFrame, les types de colonnes, la présence
-#        de valeurs manquantes (NaN) ou infinies (Inf) dans les features,
-#        et inspecter la distribution des étiquettes dans train/test/validation.
-# ============================================================
 
 import numpy as np
+import pandas as pd
+from pathlib import Path
 
-# --- 1. Dimensions globales du DataFrame ---
-# Attendu : (5491971, 47) → 5,5 M de lignes et 47 colonnes.
-print("Shape de train:", train.shape)
+RAW_ROOT = Path("../data/raw_data/CICIOT23")
 
-# --- 2. Comptage des types de colonnes ---
-# value_counts() sur train.dtypes résume le nombre de colonnes par type
-# (float64, int64, object…). Objectif : vérifier que les 46 features sont
-# bien numériques et qu'aucune colonne inattendue (texte) ne s'y glisse.
-print("\nTypes:\n", train.dtypes.value_counts())
+FILES = {
+    "TRAIN": RAW_ROOT / "train" / "train.csv",
+    "VALIDATION": RAW_ROOT / "validation" / "validation.csv",
+    "TEST": RAW_ROOT / "test" / "test.csv",
+}
 
-# --- 3. Distribution des classes dans l'ensemble d'entraînement ---
-# value_counts() donne le nombre d'occurrences de chaque étiquette.
-# Objectif : identifier le déséquilibre des classes (certaines attaques
-# sont très rares), ce qui justifiera l'échantillonnage plafonné + SMOTE.
-print("\n--- Distribution des classes dans TRAIN ---")
-print(train['label'].value_counts())
+CHUNK_SIZE = 100_000
 
-# --- 4. Détection des valeurs manquantes et infinies ---
-# On exclut la colonne cible "label" pour ne garder que les 46 features.
-feature_cols = [c for c in train.columns if c != 'label']
+# تحديد أسماء الخصائص من ملف TRAIN
+feature_columns = pd.read_csv(
+    FILES["TRAIN"], nrows=0
+).columns.drop("label").tolist()
 
-# .isnull().sum().sum() : somme globale des NaN dans toutes les features.
-# np.isinf(...).sum().sum() : somme globale des +∞ / -∞.
-# Attendu : 0 pour les deux → données propres, aucun nettoyage nécessaire.
-print("\nNaN dans features:", train[feature_cols].isnull().sum().sum())
-print("Inf dans features:", np.isinf(train[feature_cols]).sum().sum())
+all_columns = feature_columns + ["label"]
 
-# --- 5. Distribution des classes dans TEST et VALIDATION ---
-# Astuce mémoire : usecols=['label'] ne lit QUE la colonne cible,
-# au lieu de charger les 47 colonnes des fichiers complets (plusieurs Go).
-# Cela suffit pour connaître le nombre de classes et leur répartition.
-for name, path in [("TEST", test_path), ("VALIDATION", validation_path)]:
-    tmp = pd.read_csv(path, usecols=['label'])
-    print(f"\n--- Distribution des classes dans {name} ({tmp['label'].nunique()} classes) ---")
-    print(tmp['label'].value_counts())
-    # del tmp libère immédiatement la mémoire avant l'itération suivante.
-    del tmp
+
+def calculate_hashes(file_path, columns):
+    hashes = []
+
+    for chunk in pd.read_csv(
+        file_path,
+        usecols=columns,
+        chunksize=CHUNK_SIZE,
+        low_memory=False
+    ):
+        # توحيد ترتيب الأعمدة
+        chunk = chunk[columns]
+
+        chunk_hashes = pd.util.hash_pandas_object(
+            chunk,
+            index=False
+        ).to_numpy(dtype=np.uint64)
+
+        hashes.append(chunk_hashes)
+
+    return np.concatenate(hashes)
+
+
+# حساب البصمات
+hashes = {}
+
+for name, path in FILES.items():
+    print(f"Calcul des empreintes : {name}")
+    hashes[name] = {
+        "exact": calculate_hashes(path, all_columns),
+        "features": calculate_hashes(path, feature_columns)
+    }
+
+    print(f"Nombre de lignes : {len(hashes[name]['exact']):,}")
+
+
+# مقارنة مجموعتين
+def compare_sets(a, b, hash_type):
+    hashes_a = hashes[a][hash_type]
+    hashes_b = hashes[b][hash_type]
+
+    common = np.intersect1d(
+        hashes_a,
+        hashes_b,
+        assume_unique=False
+    )
+
+    rows_a = np.isin(hashes_a, common).sum()
+    rows_b = np.isin(hashes_b, common).sum()
+
+    return len(common), int(rows_a), int(rows_b)
+
+
+print("\n========== COMPARAISON EXACTE ==========")
+
+pairs = [
+    ("TRAIN", "VALIDATION"),
+    ("TRAIN", "TEST"),
+    ("VALIDATION", "TEST")
+]
+
+for a, b in pairs:
+    unique, rows_a, rows_b = compare_sets(
+        a, b, "exact"
+    )
+
+    print(f"\n{a} <-> {b}")
+    print("Empreintes communes uniques :", unique)
+    print(f"Lignes concernées {a} :", rows_a)
+    print(f"Lignes concernées {b} :", rows_b)
+
+
+print("\n========== COMPARAISON DES FEATURES SEULEMENT ==========")
+
+for a, b in pairs:
+    unique, rows_a, rows_b = compare_sets(
+        a, b, "features"
+    )
+
+    print(f"\n{a} <-> {b}")
+    print("Empreintes communes uniques :", unique)
+    print(f"Lignes concernées {a} :", rows_a)
+    print(f"Lignes concernées {b} :", rows_b)
+
+
+print("\n========== DOUBLONS INTERNES ==========")
+
+for name in FILES:
+    for hash_type in ["exact", "features"]:
+        duplicate_count = pd.Series(
+            hashes[name][hash_type]
+        ).duplicated().sum()
+
+        print(
+            f"{name} - {hash_type} : "
+            f"{duplicate_count:,}"
+        )
+
+print("\nAudit des doublons terminé.")
+
 
 # %%
+
+import numpy as np
+import pandas as pd
+from pathlib import Path
+
+# المسارات الأصلية
+RAW_ROOT = Path("../data/raw_data/CICIOT23")
+
+FILES = {
+    "TRAIN": RAW_ROOT / "train" / "train.csv",
+    "VALIDATION": RAW_ROOT / "validation" / "validation.csv",
+    "TEST": RAW_ROOT / "test" / "test.csv",
+}
+
+# مجلد جديد حتى لا نستبدل البيانات الأصلية
+CLEAN_ROOT = Path("../data/cleaned_data_no_overlap")
+CLEAN_ROOT.mkdir(parents=True, exist_ok=True)
+
+CHUNK_SIZE = 100_000
+
+# ترتيب الأعمدة المرجعي
+all_columns = pd.read_csv(
+    FILES["TRAIN"], nrows=0
+).columns.tolist()
+
+# استخدام البصمات المحسوبة سابقاً
+test_hash_set = set(hashes["TEST"]["exact"])
+
+# ------------------------------------------------
+# 1. تنظيف VALIDATION من سجلات TEST
+# ------------------------------------------------
+
+validation_output = CLEAN_ROOT / "validation.csv"
+
+validation_kept_hashes = set()
+validation_removed = 0
+validation_kept = 0
+
+for chunk in pd.read_csv(
+    FILES["VALIDATION"],
+    chunksize=CHUNK_SIZE,
+    low_memory=False
+):
+    chunk = chunk[all_columns]
+
+    chunk_hashes = pd.util.hash_pandas_object(
+        chunk,
+        index=False
+    ).to_numpy(dtype=np.uint64)
+
+    keep_mask = ~np.isin(
+        chunk_hashes,
+        list(test_hash_set)
+    )
+
+    filtered = chunk.loc[keep_mask]
+
+    validation_removed += int((~keep_mask).sum())
+    validation_kept += len(filtered)
+
+    validation_kept_hashes.update(
+        chunk_hashes[keep_mask].tolist()
+    )
+
+    filtered.to_csv(
+        validation_output,
+        mode="a" if validation_output.exists() else "w",
+        header=not validation_output.exists(),
+        index=False
+    )
+
+print("VALIDATION terminée")
+print("Lignes conservées :", validation_kept)
+print("Lignes supprimées :", validation_removed)
+
+
+# ------------------------------------------------
+# 2. Nettoyer TRAIN de TEST et VALIDATION restante
+# ------------------------------------------------
+
+train_output = CLEAN_ROOT / "train.csv"
+
+forbidden_hashes = (
+    test_hash_set | validation_kept_hashes
+)
+
+train_kept = 0
+train_removed = 0
+
+for chunk in pd.read_csv(
+    FILES["TRAIN"],
+    chunksize=CHUNK_SIZE,
+    low_memory=False
+):
+    chunk = chunk[all_columns]
+
+    chunk_hashes = pd.util.hash_pandas_object(
+        chunk,
+        index=False
+    ).to_numpy(dtype=np.uint64)
+
+    keep_mask = ~np.isin(
+        chunk_hashes,
+        list(forbidden_hashes)
+    )
+
+    filtered = chunk.loc[keep_mask]
+
+    train_removed += int((~keep_mask).sum())
+    train_kept += len(filtered)
+
+    filtered.to_csv(
+        train_output,
+        mode="a" if train_output.exists() else "w",
+        header=not train_output.exists(),
+        index=False
+    )
+
+print("\nTRAIN terminé")
+print("Lignes conservées :", train_kept)
+print("Lignes supprimées :", train_removed)
+
+
+# ------------------------------------------------
+# 3. Résumé final
+# ------------------------------------------------
+
+print("\n========== NOUVELLES DIMENSIONS ==========")
+
+print("TRAIN :", f"{train_kept:,}")
+print("VALIDATION :", f"{validation_kept:,}")
+print("TEST original :", f"{len(hashes['TEST']['exact']):,}")
+
+print("\nFichiers créés :")
+print(train_output)
+print(validation_output)
+print("TEST conservé à son emplacement original.")
+
+print("\nNettoyage terminé.")
+
+
+# %%
+
+CLEAN_FILES = {
+    "TRAIN": CLEAN_ROOT / "train.csv",
+    "VALIDATION": CLEAN_ROOT / "validation.csv",
+    "TEST": FILES["TEST"],
+}
+
+clean_hashes = {}
+
+for name, path in CLEAN_FILES.items():
+    print("Vérification :", name)
+
+    clean_hashes[name] = calculate_hashes(
+        path,
+        all_columns
+    )
+
+print("\n========== VERIFICATION FINALE ==========")
+
+for a, b in [
+    ("TRAIN", "VALIDATION"),
+    ("TRAIN", "TEST"),
+    ("VALIDATION", "TEST")
+]:
+    common = np.intersect1d(
+        clean_hashes[a],
+        clean_hashes[b]
+    )
+
+    print(f"{a} <-> {b} : {len(common):,} empreintes communes")
+
+print("\nVérification terminée.")
+
+
+# %%
+
+import pandas as pd
+from pathlib import Path
+
+CLEAN_ROOT = Path("../data/cleaned_data_no_overlap")
+
+DATASETS_CLEAN = {
+    "TRAIN": CLEAN_ROOT / "train.csv",
+    "VALIDATION": CLEAN_ROOT / "validation.csv",
+    "TEST": Path("../data/raw_data/CICIOT23/test/test.csv"),
+}
+
+CHUNK_SIZE = 100_000
+
+class_distributions = {}
+
+for name, path in DATASETS_CLEAN.items():
+
+    print("\n" + "=" * 55)
+    print("DISTRIBUTION :", name)
+    print("=" * 55)
+
+    counts = {}
+
+    for chunk in pd.read_csv(
+        path,
+        usecols=["label"],
+        chunksize=CHUNK_SIZE,
+        low_memory=False
+    ):
+        current_counts = chunk["label"].value_counts()
+
+        for label, count in current_counts.items():
+            counts[label] = counts.get(label, 0) + int(count)
+
+    class_distributions[name] = pd.Series(
+        counts,
+        name=name
+    )
+
+    print("Nombre total de lignes :", sum(counts.values()))
+    print("Nombre de classes :", len(counts))
+    print("\nDistribution :")
+    print(class_distributions[name].sort_values())
+
+# Comparaison des 34 classes
+distribution_df = pd.concat(
+    class_distributions.values(),
+    axis=1
+).fillna(0).astype(int)
+
+distribution_df["TOTAL"] = distribution_df.sum(axis=1)
+
+print("\n" + "=" * 55)
+print("COMPARAISON DES TROIS ENSEMBLES")
+print("=" * 55)
+
+print(distribution_df.to_string())
+
+print("\nNombre de classes par ensemble :")
+
+for name in DATASETS_CLEAN:
+    print(
+        name,
+        "=>",
+        int((class_distributions[name] > 0).sum())
+    )
+
+# Vérification des classes manquantes
+all_classes = set(distribution_df.index)
+
+for name in DATASETS_CLEAN:
+    missing = all_classes - set(class_distributions[name].index)
+
+    print(f"\nClasses absentes dans {name} :", missing)
+
+# Sauvegarde du rapport
+distribution_df.to_csv(
+    CLEAN_ROOT / "class_distribution_after_cleaning.csv"
+)
+
+print("\nRapport sauvegardé.")
+
+
+# %%
+
 # ============================================================
-# CELLULE 9 — Création des dossiers d'artefacts et échantillonnage plafonné
-# Rôle : préparer les dossiers de sortie (saved_models, processed_data),
-#        définir la fonction d'échantillonnage par classe, puis réduire
-#        train / test / validation à un nombre plafonné d'exemples par classe
-#        pour rendre l'entraînement et l'évaluation faisables en mémoire.
+# PART 2 — FINAL DATA PREPROCESSING
 # ============================================================
 
 import os
+import gc
+import random
 import joblib
-from sklearn.preprocessing import LabelEncoder, StandardScaler
-from imblearn.over_sampling import SMOTE
 
-# --- 1. Création des dossiers de sortie (idempotente) ---
-# exist_ok=True : ne lève pas d'erreur si le dossier existe déjà.
-#   - ../saved_models        : encodeur, scaler, ordre des colonnes, modèles
-#   - ../data/processed_data : CSV prétraités (train/val/test)
-os.makedirs("../saved_models", exist_ok=True)
-os.makedirs("../data/processed_data", exist_ok=True)
-
-# --- 2. Liste des 46 caractéristiques (toutes sauf la cible "label") ---
-# L'ordre de cette liste constitue le "contrat d'entrée" du modèle :
-# il sera sauvegardé dans feature_columns.pkl et devra être respecté
-# à l'inférence (cf. expérience d'ablation du rapport).
-feature_cols = [c for c in train.columns if c != 'label']
-
-# --- 3. Fonction d'échantillonnage plafonné par classe ---
-# Objectif : conserver au maximum "max_per_class" exemples par étiquette,
-# pour équilibrer grossièrement les classes et limiter la taille mémoire.
-#   - groupby('label', sort=False) : itère sur chaque classe
-#   - sample(n=n, random_state=seed) : tirage aléatoire reproductible
-#   - concat(..., ignore_index=True) : réassemble un DataFrame propre
-def sample_per_class(df, max_per_class, seed=42):
-    parts = []
-    for label, group in df.groupby('label', sort=False):
-        n = min(len(group), max_per_class)
-        parts.append(group.sample(n=n, random_state=seed))
-    return pd.concat(parts, ignore_index=True)
-
-# --- 4. Échantillonnage de l'ensemble d'entraînement ---
-# Plafond : 5 000 exemples par classe → 34 classes × 5 000 = 170 000 lignes
-# (le SMOTE appliqué plus loin complètera les classes minoritaires).
-train_s = sample_per_class(train, max_per_class=5000)
-print("Train sampled shape:", train_s.shape)
-print(train_s['label'].value_counts())
-
-# --- 5. Chargement complet de test et validation, puis échantillonnage ---
-# low_memory=False : évite les avertissements de type pendant la lecture.
-# Plafond : 1 000 exemples par classe (test) → ~26 242 lignes au total.
-test_full = pd.read_csv(test_path, low_memory=False)
-val_full  = pd.read_csv(validation_path, low_memory=False)
-
-test_s = sample_per_class(test_full, max_per_class=1000)
-val_s  = sample_per_class(val_full,  max_per_class=1000)
-
-# --- 6. Libération de la mémoire des DataFrames complets ---
-# Les versions complètes ne sont plus nécessaires : on les supprime
-# pour éviter de saturer la RAM avant l'étape SMOTE.
-del test_full, val_full
-
-print("Test sampled shape:", test_s.shape)
-print("Validation sampled shape:", val_s.shape)
-
-# %%
-# ============================================================
-# CELLULE 10 — Encodage des étiquettes et sauvegarde du contrat d'entrée
-# Rôle : transformer les noms de classes (texte) en indices numériques
-#        (0 à 33) via LabelEncoder, appliquer le même encodage aux trois
-#        ensembles, puis sauvegarder l'encodeur et l'ordre des colonnes
-#        comme artefacts réutilisables.
-# ============================================================
-
-# --- 1. Création de l'encodeur de classes ---
-# LabelEncoder apprend la correspondance nom → indice à partir de train_s.
-# L'ordre alphabétique est utilisé par défaut (Backdoor_Malware = 0,
-# BenignTraffic = 1, …, XSS = 33).
-encoder = LabelEncoder()
-
-# --- 2. Ajustement sur train, puis transformation des trois ensembles ---
-# fit_transform sur train : apprend le mapping ET transforme les étiquettes.
-# transform sur test et validation : applique le MÊME mapping (aucun
-# réapprentissage), ce qui garantit une cohérence stricte des indices
-# entre les trois ensembles. Sans cela, une classe pourrait recevoir
-# un indice différent selon le fichier.
-# astype(str) : sécurité si certaines étiquettes sont lues comme non-texte.
-train_s['label'] = encoder.fit_transform(train_s['label'].astype(str))
-test_s['label']  = encoder.transform(test_s['label'].astype(str))
-val_s['label']   = encoder.transform(val_s['label'].astype(str))
-
-# --- 3. Sauvegarde des artefacts du contrat d'entrée ---
-# encoder.pkl         : correspondance indice ↔ nom des 34 classes
-# feature_columns.pkl : ordre exact des 46 colonnes attendues par le modèle
-# Ces deux fichiers sont indispensables pour l'inférence en production
-# (Django) et pour l'expérience d'ablation (permutation des colonnes).
-joblib.dump(encoder, "../saved_models/encoder.pkl")
-joblib.dump(feature_cols, "../saved_models/feature_columns.pkl")
-
-# --- 4. Vérification du nombre de classes et affichage du mapping ---
-# Objectif : confirmer que 34 classes ont été encodées et inspecter
-# l'ordre exact des indices, utile pour interpréter les prédictions.
-print("Nombre de classes:", len(encoder.classes_))
-print("Mapping (index -> nom):")
-for i, name in enumerate(encoder.classes_):
-    print(i, "->", name)
-
-# %%
-# ============================================================
-# CELLULE 11 — Normalisation des caractéristiques (StandardScaler)
-# Rôle : centrer et réduire les 46 caractéristiques numériques pour
-#        que toutes contribuent de manière équilibrée aux calculs des
-#        modèles (CNN, LSTM), puis extraire les vecteurs y et sauvegarder
-#        le scaler comme artefact d'inférence.
-# ============================================================
-
-# --- 1. Création du StandardScaler ---
-# StandardScaler transforme chaque caractéristique x en (x - moyenne) / écart-type.
-# Objectif : mettre toutes les variables sur la même échelle (moyenne 0, écart-type 1),
-# ce qui stabilise les gradients et accélère la convergence des réseaux profonds.
-scaler = StandardScaler()
-
-# --- 2. Ajustement sur train et transformation des trois ensembles ---
-# fit_transform sur train : calcule moyenne et écart-type sur l'entraînement
-# ET transforme X_train.
-# transform sur test et validation : applique les paramètres appris sur train
-# (aucune fuite de données — data leakage évitée).
-# astype('float32') : réduit la mémoire et accélère les calculs TensorFlow.
-X_train = scaler.fit_transform(train_s[feature_cols]).astype('float32')
-X_test  = scaler.transform(test_s[feature_cols]).astype('float32')
-X_val   = scaler.transform(val_s[feature_cols]).astype('float32')
-
-# --- 3. Extraction des vecteurs cibles (labels) ---
-# y_train / y_test / y_val : tableaux 1D d'indices de classe (0 à 33).
-# Ils seront convertis en one-hot (to_categorical) juste avant l'entraînement.
-y_train = train_s['label'].values
-y_test  = test_s['label'].values
-y_val   = val_s['label'].values
-
-# --- 4. Sauvegarde du scaler ---
-# Indispensable pour l'inférence en production (Django) : toute nouvelle
-# observation devra subir exactement la même transformation numérique.
-# Sans ce fichier, les prédictions seraient invalides.
-joblib.dump(scaler, "../saved_models/scaler.pkl")
-
-# --- 5. Vérification de la forme des données transformées ---
-# Attendu : X_train ≈ (170000, 46) → 170 000 lignes × 46 caractéristiques.
-print("Scaling terminé. X_train:", X_train.shape)
-
-# %%
-# ============================================================
-# CELLULE 12 — Sur-échantillonnage synthétique des classes minoritaires (SMOTE)
-# Rôle : équilibrer l'ensemble d'entraînement en générant des exemples
-#        synthétiques pour les classes rares, via SMOTE, afin d'éviter
-#        que le modèle ne néglige les classes minoritaires.
-# ============================================================
-
-# --- 1. Création de l'objet SMOTE ---
-# random_state=42 : reproductibilité (même résultat à chaque exécution)
-# k_neighbors=5   : chaque exemple synthétique est interpolé entre un point
-#                   et l'un de ses 5 plus proches voisins de la même classe.
-smote = SMOTE(random_state=42, k_neighbors=5)
-
-# --- 2. Application de SMOTE sur l'ensemble d'entraînement uniquement ---
-# fit_resample renvoie deux tableaux rééquilibrés :
-#   - X_train_res : caractéristiques après sur-échantillonnage
-#   - y_train_res : étiquettes correspondantes
-# IMPORTANT : SMOTE ne s'applique JAMAIS à test ni à validation,
-# pour ne pas fausser l'évaluation sur données réelles.
-X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
-
-# --- 3. Comparaison avant / après SMOTE ---
-# Attendu : X_train (170 000, 46) → X_train_res (170 000, 46)
-# (le plafond 5 000/classe est déjà atteint dans train_s, donc SMOTE
-#  complète uniquement les classes qui n'avaient pas 5 000 exemples).
-print("Avant SMOTE:", X_train.shape, "Après SMOTE:", X_train_res.shape)
-
-# --- 4. Vérification de la distribution des classes après SMOTE ---
-# np.unique(..., return_counts=True) renvoie les indices uniques et leurs
-# effectifs ; encoder.inverse_transform reconvertit les indices en noms
-# de classes lisibles (DDoS-ICMP_Flood, BenignTraffic, …).
-print("Distribution après SMOTE:")
-unique, counts = np.unique(y_train_res, return_counts=True)
-print(dict(zip(encoder.inverse_transform(unique), counts)))
-
-# %%
-# ============================================================
-# CELLULE 13 — Sauvegarde des ensembles prétraités en CSV
-# Rôle : reconstruire des DataFrames propres (46 features + colonne label)
-#        et les écrire sur disque pour être réutilisés par les notebooks
-#        d'entraînement (02_CNN, 03_LSTM, 05_Decision_Tree).
-# ============================================================
-
-# --- 1. Fonction utilitaire de sauvegarde ---
-# Entrées :
-#   - X : matrice numpy des caractéristiques transformées (n_samples, 46)
-#   - y : vecteur numpy des étiquettes encodées (0 à 33)
-#   - filename : nom du fichier CSV à écrire
-# Sortie :
-#   - un CSV dans ../data/processed_data/<filename>
-#   - un message de confirmation avec le chemin et la forme du DataFrame
-def save_processed(X, y, filename):
-    # Reconstruction d'un DataFrame en réassociant les noms de colonnes
-    df_out = pd.DataFrame(X, columns=feature_cols)
-    # Ajout de la colonne cible "label" en dernière position
-    df_out['label'] = y
-    # Construction du chemin complet vers processed_data/
-    path_out = os.path.join("../data/processed_data", filename)
-    # Écriture du CSV sans l'index pandas (pour alléger le fichier)
-    df_out.to_csv(path_out, index=False)
-    print("Sauvegardé:", path_out, df_out.shape)
-
-# --- 2. Sauvegarde de l'ensemble d'entraînement (après SMOTE) ---
-# X_train_res / y_train_res : version sur-échantillonnée équilibrée
-# (≈170 000 lignes × 46 features). C'est ce fichier qui sera utilisé
-# pour entraîner CNN, LSTM et l'arbre de décision.
-save_processed(X_train_res, y_train_res, "train_processed.csv")
-
-# --- 3. Sauvegarde de test et validation (SANS SMOTE) ---
-# X_test / y_test et X_val / y_val : versions transformées uniquement
-# par le StandardScaler, sans sur-échantillonnage synthétique.
-# Objectif : évaluer les modèles sur des données réalistes reflétant
-# la distribution originale des classes (déséquilibre inclus).
-save_processed(X_test,  y_test,  "test_processed.csv")
-save_processed(X_val,   y_val,   "validation_processed.csv")
-
-# %%
-# ============================================================
-# CELLULE 14 — Réaffichage de l'aperçu de train (inspection visuelle)
-# Rôle : réafficher les 50 premières lignes de train avec toutes
-#        les colonnes visibles, pour une inspection visuelle finale
-#        après les étapes de prétraitement et de sauvegarde.
-# ============================================================
-
+import numpy as np
 import pandas as pd
 
-# --- 1. Options d'affichage pandas ---
-# max_columns = None → aucune colonne tronquée (affiche les 47 colonnes)
-# max_rows    = 60   → jusqu'à 60 lignes affichées
-# width       = 1000 → largeur totale du tableau en caractères
-pd.set_option('display.max_columns', None)
-pd.set_option('display.max_rows', 60)
-pd.set_option('display.width', 1000)
+from pathlib import Path
+from collections import Counter
 
-# --- 2. Affichage des 50 premières lignes ---
-# display(...) force un rendu HTML lisible dans Jupyter.
-# Objectif : vérifier visuellement que la structure des 46 features
-#            et de la colonne cible "label" est cohérente avant
-#            de passer aux notebooks d'entraînement (02, 03, 05).
-display(train.head(50))
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+
+# ------------------------------------------------------------
+# 1. Reproducibility
+# ------------------------------------------------------------
+
+SEED = 42
+
+random.seed(SEED)
+np.random.seed(SEED)
+
+# ------------------------------------------------------------
+# 2. Project paths
+# ------------------------------------------------------------
+
+RAW_ROOT = Path("../data/raw_data/CICIOT23")
+CLEAN_ROOT = Path("../data/cleaned_data_no_overlap")
+
+PROCESSED_ROOT = Path("../data/processed_data")
+MODELS_ROOT = Path("../saved_models")
+
+# Create output directories
+PROCESSED_ROOT.mkdir(parents=True, exist_ok=True)
+MODELS_ROOT.mkdir(parents=True, exist_ok=True)
+
+# ------------------------------------------------------------
+# 3. Dataset paths
+# ------------------------------------------------------------
+
+TRAIN_PATH = CLEAN_ROOT / "train.csv"
+VALIDATION_PATH = CLEAN_ROOT / "validation.csv"
+TEST_PATH = RAW_ROOT / "test" / "test.csv"
+
+# ------------------------------------------------------------
+# 4. Output paths
+# ------------------------------------------------------------
+
+TRAIN_PROCESSED_PATH = PROCESSED_ROOT / "train_processed.csv"
+VALIDATION_PROCESSED_PATH = PROCESSED_ROOT / "validation_processed.csv"
+TEST_PROCESSED_PATH = PROCESSED_ROOT / "test_processed.csv"
+
+# ------------------------------------------------------------
+# 5. Artifact paths
+# ------------------------------------------------------------
+
+ENCODER_PATH = MODELS_ROOT / "encoder.pkl"
+SCALER_PATH = MODELS_ROOT / "scaler.pkl"
+FEATURE_COLUMNS_PATH = MODELS_ROOT / "feature_columns.pkl"
+
+# ------------------------------------------------------------
+# 6. Configuration
+# ------------------------------------------------------------
+
+LABEL_COLUMN = "label"
+CHUNK_SIZE = 100_000
+
+print("Configuration initialized successfully.")
+
+print("\nInput datasets:")
+print("TRAIN      :", TRAIN_PATH.resolve())
+print("VALIDATION :", VALIDATION_PATH.resolve())
+print("TEST       :", TEST_PATH.resolve())
+
+print("\nOutput directories:")
+print("PROCESSED  :", PROCESSED_ROOT.resolve())
+print("MODELS     :", MODELS_ROOT.resolve())
+
+
 
 # %%
+
 # ============================================================
-# CELLULE 15 — Vérification finale des artefacts du contrat d'entrée
-# Rôle : s'assurer que les fichiers indispensables à l'inférence
-#        (ordre des colonnes, encodeur, scaler) sont bien présents
-#        dans saved_models/ avant de passer à l'entraînement.
+# DATASET STRUCTURE VALIDATION
 # ============================================================
 
-import os, joblib
+DATASET_PATHS = {
+    "TRAIN": TRAIN_PATH,
+    "VALIDATION": VALIDATION_PATH,
+    "TEST": TEST_PATH
+}
 
-# --- Liste des artefacts attendus ---
-# feature_columns.pkl : ordre exact des 46 colonnes (contrat d'entrée)
-# encoder.pkl         : correspondance indice ↔ nom des 34 classes
-# scaler.pkl          : StandardScaler ajusté sur l'entraînement
-# standard_scaler.pkl / minmax_scaler.pkl : noms alternatifs possibles
-#   (vides ici : seul scaler.pkl a été utilisé dans ce pipeline)
-for f in ["feature_columns.pkl", "encoder.pkl", "scaler.pkl", "standard_scaler.pkl", "minmax_scaler.pkl"]:
-    # Construction du chemin complet vers saved_models/<f>
-    p = os.path.join("../saved_models", f)
-    # os.path.exists(p) renvoie True si le fichier est présent, False sinon
-    print(f, "->", "OK" if os.path.exists(p) else "MANQUANT")
+# Check that all files exist
+for name, path in DATASET_PATHS.items():
+
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"{name} dataset not found: {path.resolve()}"
+        )
+
+    print(f"{name}: File found.")
+
+# Read column names only
+columns = {}
+
+for name, path in DATASET_PATHS.items():
+
+    columns[name] = pd.read_csv(
+        path,
+        nrows=0
+    ).columns.tolist()
+
+    print(
+        f"{name}: {len(columns[name])} columns"
+    )
+
+# Verify column consistency
+reference_columns = columns["TRAIN"]
+
+for name in ["VALIDATION", "TEST"]:
+
+    if columns[name] != reference_columns:
+
+        raise ValueError(
+            f"Column mismatch between TRAIN and {name}."
+        )
+
+# Extract features
+FEATURE_COLUMNS = [
+    col for col in reference_columns
+    if col != LABEL_COLUMN
+]
+
+# Verify dimensions
+assert len(FEATURE_COLUMNS) == 46
+assert LABEL_COLUMN in reference_columns
+
+print("\nDataset structure verified successfully.")
+
+print("Number of features:", len(FEATURE_COLUMNS))
+print("Label column:", LABEL_COLUMN)
+
+print("\nFeature columns:")
+print(FEATURE_COLUMNS)
+
+
+# %%
+
+# ============================================================
+# LABEL DISTRIBUTION AND CLASS VALIDATION
+# ============================================================
+
+class_counts = {}
+
+for name, path in DATASET_PATHS.items():
+
+    print(f"\nAuditing labels: {name}")
+
+    counts = Counter()
+
+    for chunk in pd.read_csv(
+        path,
+        usecols=[LABEL_COLUMN],
+        chunksize=CHUNK_SIZE,
+        low_memory=False
+    ):
+
+        if chunk[LABEL_COLUMN].isna().any():
+            raise ValueError(
+                f"Missing labels found in {name}."
+            )
+
+        counts.update(
+            chunk[LABEL_COLUMN].value_counts().to_dict()
+        )
+
+    class_counts[name] = counts
+
+    print("Total rows:", sum(counts.values()))
+    print("Number of classes:", len(counts))
+
+    if len(counts) != 34:
+        raise ValueError(
+            f"Expected 34 classes in {name}, "
+            f"found {len(counts)}."
+        )
+
+# Compare class names
+train_classes = set(class_counts["TRAIN"].keys())
+
+for name in ["VALIDATION", "TEST"]:
+
+    current_classes = set(class_counts[name].keys())
+
+    if current_classes != train_classes:
+
+        raise ValueError(
+            f"Class mismatch between TRAIN and {name}."
+        )
+
+# Display distribution
+distribution = pd.DataFrame({
+    name: pd.Series(counts)
+    for name, counts in class_counts.items()
+}).fillna(0).astype(int)
+
+print("\n========== CLASS DISTRIBUTION ==========")
+print(distribution.to_string())
+
+print("\nAll datasets contain the same 34 classes.")
+
+
+# %%
+
+# ==========================================
+# CELL 4: MEMORY-EFFICIENT STRATIFIED SAMPLING
+# ==========================================
+
+MAX_SAMPLES_PER_CLASS = 5000
+SAMPLING_PRIORITY = "__sampling_priority__"
+
+# تأكد من عدم وجود عمود بالاسم المحجوز
+assert SAMPLING_PRIORITY not in FEATURE_COLUMNS + [LABEL_COLUMN], (
+    f"Reserved column name already exists: {SAMPLING_PRIORITY}"
+)
+
+rng = np.random.default_rng(SEED)
+
+# تخزين العينات المختارة لكل فئة
+reservoirs = {}
+
+total_chunks = 0
+total_rows_read = 0
+
+print("Starting chunk-based stratified sampling...")
+print(f"Maximum samples per class: {MAX_SAMPLES_PER_CLASS:,}")
+print(f"Chunk size: {CHUNK_SIZE:,}")
+
+# قراءة Train على أجزاء لتقليل استهلاك الذاكرة
+for chunk in pd.read_csv(
+    TRAIN_PATH,
+    chunksize=CHUNK_SIZE
+):
+    total_chunks += 1
+    total_rows_read += len(chunk)
+
+    # معالجة كل فئة داخل الجزء الحالي
+    for class_name, class_chunk in chunk.groupby(
+        LABEL_COLUMN,
+        sort=False
+    ):
+
+        class_chunk = class_chunk.copy()
+
+        # إعطاء كل صف أولوية عشوائية
+        class_chunk[SAMPLING_PRIORITY] = rng.random(
+            len(class_chunk)
+        )
+
+        # دمج الصفوف الجديدة مع العينة السابقة
+        if class_name in reservoirs:
+
+            candidates = pd.concat(
+                [
+                    reservoirs[class_name],
+                    class_chunk
+                ],
+                ignore_index=True
+            )
+
+        else:
+            candidates = class_chunk
+
+        # الاحتفاظ بأفضل MAX_SAMPLES_PER_CLASS
+        # حسب الأولوية العشوائية
+        reservoirs[class_name] = (
+            candidates
+            .nsmallest(
+                MAX_SAMPLES_PER_CLASS,
+                SAMPLING_PRIORITY
+            )
+            .reset_index(drop=True)
+        )
+
+    if total_chunks % 10 == 0:
+        print(
+            f"Processed {total_chunks} chunks | "
+            f"Rows read: {total_rows_read:,}"
+        )
+
+print("\nSampling completed.")
+print(f"Total chunks processed: {total_chunks}")
+print(f"Total rows read: {total_rows_read:,}")
+
+# تجميع العينات الخاصة بجميع الفئات
+train_sampled = pd.concat(
+    list(reservoirs.values()),
+    ignore_index=True
+)
+
+# إزالة عمود الأولوية الداخلي
+train_sampled = train_sampled.drop(
+    columns=[SAMPLING_PRIORITY]
+)
+
+# خلط العينات
+train_sampled = train_sampled.sample(
+    frac=1,
+    random_state=SEED
+).reset_index(drop=True)
+
+# التحقق من عدد الفئات
+assert train_sampled[LABEL_COLUMN].nunique() == 34
+
+# التحقق من الحد الأقصى لكل فئة
+sampled_distribution = train_sampled[
+    LABEL_COLUMN
+].value_counts().sort_index()
+
+assert sampled_distribution.max() <= MAX_SAMPLES_PER_CLASS
+
+# حفظ العينة الوسيطة
+TRAIN_SAMPLED_PATH = PROCESSED_ROOT / "train_sampled.csv"
+
+train_sampled.to_csv(
+    TRAIN_SAMPLED_PATH,
+    index=False
+)
+
+print("\n========== TRAIN SAMPLING RESULTS ==========")
+print(f"Original rows: {total_rows_read:,}")
+print(f"Sampled rows: {len(train_sampled):,}")
+print(f"Number of classes: {train_sampled[LABEL_COLUMN].nunique()}")
+
+print("\nSampled class distribution:")
+print(sampled_distribution.to_string())
+
+print("\nSaved to:")
+print(TRAIN_SAMPLED_PATH.resolve())
+
+
+
+# %%
+
+# ==========================================
+# CELL 5: LABEL ENCODING & FEATURE SCALING
+# ==========================================
+
+print("Starting Label Encoding and Feature Scaling...")
+
+# 1. Prepare labels
+y_train_text = train_sampled[LABEL_COLUMN].astype(str)
+
+# 2. Fit LabelEncoder using TRAIN only
+encoder = LabelEncoder()
+encoder.fit(y_train_text)
+
+NUM_CLASSES = len(encoder.classes_)
+NUM_FEATURES = len(FEATURE_COLUMNS)
+
+assert NUM_CLASSES == 34
+assert NUM_FEATURES == 46
+
+print(f"Number of classes: {NUM_CLASSES}")
+print(f"Number of features: {NUM_FEATURES}")
+
+print("\nClass encoding:")
+for index, class_name in enumerate(encoder.classes_):
+    print(f"{index:2d} -> {class_name}")
+
+# 3. Fit StandardScaler using TRAIN only
+X_train_raw = train_sampled[FEATURE_COLUMNS].astype(np.float32)
+
+scaler = StandardScaler()
+scaler.fit(X_train_raw)
+
+print("\nStandardScaler fitted successfully.")
+
+# 4. Save preprocessing artifacts
+joblib.dump(encoder, ENCODER_PATH)
+joblib.dump(scaler, SCALER_PATH)
+joblib.dump(FEATURE_COLUMNS, FEATURE_COLUMNS_PATH)
+
+print("\nArtifacts saved successfully:")
+print(f"Encoder: {ENCODER_PATH.resolve()}")
+print(f"Scaler: {SCALER_PATH.resolve()}")
+print(f"Feature columns: {FEATURE_COLUMNS_PATH.resolve()}")
+
+
+# %%
+
+# ==========================================
+# CELL 6: TRANSFORM AND SAVE TRAIN
+# ==========================================
+
+print("Processing TRAIN dataset...")
+
+# 1. Transform features
+X_train_scaled = scaler.transform(
+    train_sampled[FEATURE_COLUMNS].astype(np.float32)
+).astype(np.float32)
+
+# 2. Encode labels
+y_train_encoded = encoder.transform(
+    train_sampled[LABEL_COLUMN].astype(str)
+).astype(np.int32)
+
+# 3. Build processed DataFrame
+train_processed = pd.DataFrame(
+    X_train_scaled,
+    columns=FEATURE_COLUMNS
+)
+
+train_processed[LABEL_COLUMN] = y_train_encoded
+
+# 4. Save processed TRAIN
+train_processed.to_csv(
+    TRAIN_PROCESSED_PATH,
+    index=False
+)
+
+# 5. Basic verification
+assert train_processed.shape == (
+    len(train_sampled),
+    NUM_FEATURES + 1
+)
+
+assert train_processed.isna().sum().sum() == 0
+
+assert np.isfinite(
+    train_processed[FEATURE_COLUMNS].to_numpy()
+).all()
+
+assert train_processed[LABEL_COLUMN].nunique() == NUM_CLASSES
+
+print("\nTRAIN processing completed.")
+print(f"Shape: {train_processed.shape}")
+print(f"Features: {NUM_FEATURES}")
+print(f"Classes: {NUM_CLASSES}")
+print(f"Saved to: {TRAIN_PROCESSED_PATH.resolve()}")
+
+print("\nEncoded label distribution:")
+print(
+    train_processed[LABEL_COLUMN]
+    .value_counts()
+    .sort_index()
+    .to_string()
+)
+
+
+# %%
+
+# ==========================================
+# CELL 7: CHUNK-BASED VALIDATION & TEST
+# ==========================================
+
+def process_dataset_in_chunks(
+    input_path,
+    output_path,
+    dataset_name,
+    chunksize=CHUNK_SIZE
+):
+    """
+    Transform a dataset in chunks using the
+    already-fitted TRAIN scaler and encoder.
+    """
+
+    print(f"\nProcessing {dataset_name}...")
+
+    total_rows = 0
+    first_chunk = True
+
+    # Read input CSV chunk by chunk
+    for chunk_number, chunk in enumerate(
+        pd.read_csv(input_path, chunksize=chunksize),
+        start=1
+    ):
+
+        # Check expected columns
+        assert list(chunk.columns) == FEATURE_COLUMNS + [LABEL_COLUMN], (
+            f"Unexpected columns in {dataset_name}"
+        )
+
+        # Extract features
+        X = chunk[FEATURE_COLUMNS].astype(np.float32)
+
+        # Transform features using TRAIN scaler
+        X_scaled = scaler.transform(X).astype(np.float32)
+
+        # Encode labels using TRAIN encoder
+        y_encoded = encoder.transform(
+            chunk[LABEL_COLUMN].astype(str)
+        ).astype(np.int32)
+
+        # Build processed chunk
+        processed_chunk = pd.DataFrame(
+            X_scaled,
+            columns=FEATURE_COLUMNS
+        )
+
+        processed_chunk[LABEL_COLUMN] = y_encoded
+
+        # Verify current chunk
+        assert processed_chunk.isna().sum().sum() == 0
+
+        assert np.isfinite(
+            processed_chunk[FEATURE_COLUMNS].to_numpy()
+        ).all()
+
+        # Write chunk to CSV
+        processed_chunk.to_csv(
+            output_path,
+            mode="w" if first_chunk else "a",
+            header=first_chunk,
+            index=False
+        )
+
+        first_chunk = False
+        total_rows += len(chunk)
+
+        if chunk_number % 5 == 0:
+            print(
+                f"{dataset_name}: "
+                f"{total_rows:,} rows processed"
+            )
+
+    print(f"\n{dataset_name} completed.")
+    print(f"Total rows processed: {total_rows:,}")
+    print(f"Saved to: {output_path.resolve()}")
+
+    return total_rows
+
+
+# Process VALIDATION
+validation_rows = process_dataset_in_chunks(
+    input_path=VALIDATION_PATH,
+    output_path=VALIDATION_PROCESSED_PATH,
+    dataset_name="VALIDATION"
+)
+
+# Process TEST
+test_rows = process_dataset_in_chunks(
+    input_path=TEST_PATH,
+    output_path=TEST_PROCESSED_PATH,
+    dataset_name="TEST"
+)
+
+print("\n========== PROCESSING SUMMARY ==========")
+print(f"TRAIN sampled: {len(train_processed):,}")
+print(f"VALIDATION:    {validation_rows:,}")
+print(f"TEST:          {test_rows:,}")
+
+
+# %%
+
+# ==========================================
+# CELL 8: FINAL DATA VALIDATION
+# ==========================================
+
+def validate_processed_dataset(
+    file_path,
+    dataset_name,
+    expected_rows
+):
+    print(f"\nValidating {dataset_name}...")
+
+    total_rows = 0
+    class_counts = np.zeros(NUM_CLASSES, dtype=np.int64)
+
+    for chunk in pd.read_csv(
+        file_path,
+        chunksize=CHUNK_SIZE
+    ):
+
+        # Check columns and order
+        assert list(chunk.columns) == FEATURE_COLUMNS + [LABEL_COLUMN], (
+            f"Invalid columns in {dataset_name}"
+        )
+
+        # Check missing values
+        assert not chunk.isna().any().any(), (
+            f"Missing values found in {dataset_name}"
+        )
+
+        # Check numerical features
+        X = chunk[FEATURE_COLUMNS].to_numpy(dtype=np.float32)
+
+        assert np.isfinite(X).all(), (
+            f"NaN or Inf found in {dataset_name}"
+        )
+
+        # Check encoded labels
+        y = chunk[LABEL_COLUMN].to_numpy(dtype=np.int64)
+
+        assert y.min() >= 0
+        assert y.max() < NUM_CLASSES
+
+        class_counts += np.bincount(
+            y,
+            minlength=NUM_CLASSES
+        )
+
+        total_rows += len(chunk)
+
+    # Check expected row count
+    assert total_rows == expected_rows, (
+        f"Unexpected row count in {dataset_name}: "
+        f"{total_rows} != {expected_rows}"
+    )
+
+    # Check all classes are present
+    assert np.all(class_counts > 0), (
+        f"Some classes are missing in {dataset_name}"
+    )
+
+    print(f"{dataset_name}: PASSED")
+    print(f"Rows: {total_rows:,}")
+    print(f"Classes: {len(class_counts)}")
+    print(f"Missing values: 0")
+    print(f"NaN / Inf: 0")
+
+    return class_counts
+
+
+# Validate TRAIN
+train_counts_final = validate_processed_dataset(
+    TRAIN_PROCESSED_PATH,
+    "TRAIN",
+    len(train_sampled)
+)
+
+# Validate VALIDATION
+validation_counts_final = validate_processed_dataset(
+    VALIDATION_PROCESSED_PATH,
+    "VALIDATION",
+    1_164_429
+)
+
+# Validate TEST
+test_counts_final = validate_processed_dataset(
+    TEST_PROCESSED_PATH,
+    "TEST",
+    1_176_851
+)
+
+# Display final summary
+final_distribution = pd.DataFrame(
+    {
+        "TRAIN": train_counts_final,
+        "VALIDATION": validation_counts_final,
+        "TEST": test_counts_final
+    },
+    index=encoder.classes_
+)
+
+print("\n========== FINAL ENCODED DISTRIBUTION ==========")
+print(final_distribution.to_string())
+
+print("\nALL DATASETS PASSED VALIDATION.")
+
+
+# %%
+
+# ==========================================
+# CELL 9: CLASS WEIGHTS
+# ==========================================
+
+from sklearn.utils.class_weight import compute_class_weight
+
+print("Calculating class weights...")
+
+# Load encoded labels from processed TRAIN
+y_train_for_weights = train_processed[LABEL_COLUMN].to_numpy(
+    dtype=np.int32
+)
+
+# Calculate balanced class weights
+class_weights_array = compute_class_weight(
+    class_weight="balanced",
+    classes=np.arange(NUM_CLASSES),
+    y=y_train_for_weights
+)
+
+# Convert to dictionary for Keras
+class_weights = {
+    int(class_index): float(weight)
+    for class_index, weight in enumerate(class_weights_array)
+}
+
+# Save class weights
+CLASS_WEIGHTS_PATH = MODELS_ROOT / "class_weights.pkl"
+
+joblib.dump(
+    class_weights,
+    CLASS_WEIGHTS_PATH
+)
+
+# Display weights
+class_weights_table = pd.DataFrame({
+    "Class_ID": np.arange(NUM_CLASSES),
+    "Class_Name": encoder.classes_,
+    "Train_Samples": train_counts_final,
+    "Class_Weight": class_weights_array
+})
+
+class_weights_table = class_weights_table.sort_values(
+    by="Class_Weight",
+    ascending=False
+)
+
+print("\n========== CLASS WEIGHTS ==========")
+print(class_weights_table.to_string(index=False))
+
+print("\nClass weights saved to:")
+print(CLASS_WEIGHTS_PATH.resolve())
+
+
+# %%
+
+# ==========================================
+# CELL 10: SAVE PREPROCESSING METADATA
+# ==========================================
+
+PREPROCESSING_METADATA_PATH = (
+    MODELS_ROOT / "preprocessing_metadata.pkl"
+)
+
+metadata = {
+    "random_state": SEED,
+    "number_of_features": NUM_FEATURES,
+    "number_of_classes": NUM_CLASSES,
+    "max_samples_per_class": MAX_SAMPLES_PER_CLASS,
+    "training_strategy": "class_weighting_without_smote",
+    "feature_columns": FEATURE_COLUMNS,
+    "class_names": list(encoder.classes_),
+    "train_rows": len(train_processed),
+    "validation_rows": validation_rows,
+    "test_rows": test_rows,
+    "scaler_fitted_on": "TRAIN_SAMPLED_ONLY",
+    "encoder_fitted_on": "TRAIN_SAMPLED_ONLY"
+}
+
+joblib.dump(
+    metadata,
+    PREPROCESSING_METADATA_PATH
+)
+
+print("Preprocessing metadata saved successfully.")
+print(PREPROCESSING_METADATA_PATH.resolve())
+
+print("\n========== FINAL PREPROCESSING STATUS ==========")
+print("Label Encoding: DONE")
+print("Feature Scaling: DONE")
+print("Train Processing: DONE")
+print("Validation Processing: DONE")
+print("Test Processing: DONE")
+print("Class Weights: DONE")
+print("SMOTE: NOT APPLIED")
+print("Data Validation: PASSED")
+
 
 

@@ -1,482 +1,953 @@
 # %%
-# ============================================================
-# CELLULE 1 — Importation des bibliothèques pour l'entraînement CNN
-# Rôle : charger tous les outils nécessaires au pipeline CNN
-#        (données, métriques, couches Keras, callbacks, optimiseur)
-#        et afficher la version de TensorFlow pour traçabilité.
-# ============================================================
-
 import os
+import json
+import pickle
+import random
+import warnings
+import joblib
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
-import joblib
-import json
+import tensorflow as tf
 
-# --- Métriques d'évaluation ---
-# classification_report : rapport détaillé (précision, rappel, F1) par classe
-# confusion_matrix      : matrice de confusion multiclasse
-# precision/recall/f1/accuracy_score : métriques globales (pondérées ou non)
-from sklearn.metrics import (classification_report, confusion_matrix,
-                             precision_score, recall_score, f1_score, accuracy_score)
+from sklearn.metrics import (
+    accuracy_score,
+    precision_recall_fscore_support,
+    classification_report,
+    confusion_matrix
+)
+from sklearn.utils.class_weight import compute_class_weight
 
-# --- Constructions du modèle CNN avec l'API Sequential de Keras ---
-# Sequential : modèle linéaire couche par couche (empilement simple)
-from tensorflow.keras.models import Sequential
+warnings.filterwarnings("ignore", category=FutureWarning)
 
-# --- Couches spécifiques au CNN 1D ---
-# Conv1D            : convolution sur l'axe des caractéristiques (longueur 46)
-# MaxPooling1D      : sous-échantillonnage pour réduire la dimension
-# Flatten           : aplatit la sortie convolutive avant les couches denses
-# Dense             : couche entièrement connectée (classification)
-# Dropout           : désactive aléatoirement des neurones (évite le surapprentissage)
-# BatchNormalization: normalise les activations (stabilité, convergence rapide)
-# Input             : définit la forme d'entrée (46, 1) sans couche séparée
-from tensorflow.keras.layers import (Conv1D, MaxPooling1D, Flatten, Dense,
-                                     Dropout, BatchNormalization, Input)
-
-# --- Utilitaire pour convertir les étiquettes en one-hot ---
-# Ex. : label 5 (sur 34 classes) → vecteur de 34 zéros avec un 1 en position 5
-from tensorflow.keras.utils import to_categorical
-
-# --- Callbacks de contrôle de l'entraînement ---
-# ModelCheckpoint    : sauvegarde le meilleur modèle selon val_accuracy
-# EarlyStopping      : arrête l'entraînement si val_loss stagne
-# ReduceLROnPlateau  : réduit le taux d'apprentissage si val_loss stagne
-from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau
-
-# --- Optimiseur Adam ---
-# Adam : SGD adaptatif (moyenne mobile des gradients + taux d'apprentissage adaptatif)
-from tensorflow.keras.optimizers import Adam
-
-# --- Affichage de la version de TensorFlow ---
-# Objectif : traçabilité (reproductibilité) — la version influence parfois
-# le comportement de certaines couches ou le format de sauvegarde .keras.
-# On utilise __import__ pour éviter un import supplémentaire lourd en mémoire.
-print("TensorFlow version:", __import__('tensorflow').__version__)
+print("TensorFlow version:", tf.__version__)
+print("Working directory:", Path.cwd())
+print("GPU devices:", tf.config.list_physical_devices("GPU"))
 
 # %%
-# ============================================================
-# CELLULE 2 — Chargement des données prétraitées et préparation pour le CNN
-# Rôle : lire les CSV produits par 01_data_preprocessing, séparer features
-#        et labels, remodeler X en tenseur 3D (samples, 46, 1) et convertir
-#        les étiquettes en one-hot pour la perte categorical_crossentropy.
-# ============================================================
+SEED = 42
+BATCH_SIZE = 256
+EPOCHS = 50
+LEARNING_RATE = 1e-3
+EARLY_STOPPING_PATIENCE = 8
+REDUCE_LR_PATIENCE = 3
 
-# --- 1. Lecture des trois ensembles prétraités ---
-# Ces fichiers ont été générés par 01_data_preprocessing.ipynb :
-#   - train_processed.csv      : version après SMOTE (≈170 000 lignes)
-#   - validation_processed.csv : version sans SMOTE
-#   - test_processed.csv       : version sans SMOTE (≈26 242 lignes)
-X_train_df = pd.read_csv("../data/processed_data/train_processed.csv")
-X_val_df   = pd.read_csv("../data/processed_data/validation_processed.csv")
-X_test_df  = pd.read_csv("../data/processed_data/test_processed.csv")
+random.seed(SEED)
+np.random.seed(SEED)
+tf.random.set_seed(SEED)
 
-# --- 2. Rechargement du contrat d'entrée ---
-# feature_cols : ordre exact des 46 colonnes attendues par le modèle
-# encoder      : correspondance indice ↔ nom des 34 classes
-feature_cols = joblib.load("../saved_models/feature_columns.pkl")
-encoder      = joblib.load("../saved_models/encoder.pkl")
+DATA_DIR = Path("../data/processed_data")
+MODEL_DIR = Path("../saved_models")
+RESULTS_DIR = Path("../results/LSTM")
 
-# --- 3. Extraction des matrices X (features) et vecteurs y (labels) ---
-# [feature_cols] garantit que les colonnes sont disposées dans le MÊME
-# ordre que lors de l'entraînement (contrat d'entrée).
-# astype('float32') : format léger et natif pour TensorFlow.
-X_train = X_train_df[feature_cols].values.astype('float32')
-y_train = X_train_df['label'].values
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-X_val   = X_val_df[feature_cols].values.astype('float32')
-y_val   = X_val_df['label'].values
+TRAIN_PATH = DATA_DIR / "train_processed.csv"
+VAL_PATH = DATA_DIR / "validation_processed.csv"
+TEST_PATH = DATA_DIR / "test_processed.csv"
 
-X_test  = X_test_df[feature_cols].values.astype('float32')
-y_test  = X_test_df['label'].values
+ENCODER_PATH = MODEL_DIR / "encoder.pkl"
+CLASS_WEIGHTS_PATH = MODEL_DIR / "class_weights.pkl"
+FEATURE_COLUMNS_PATH = MODEL_DIR / "feature_columns.pkl"
 
-# --- 4. Nombre de classes et affichage des dimensions ---
-# num_classes = 34 → nécessaire pour la couche de sortie Dense(34, softmax)
-num_classes = len(encoder.classes_)
+CHECKPOINT_PATH = MODEL_DIR / "best_lstm_checkpoint.keras"
+FINAL_MODEL_PATH = MODEL_DIR / "best_lstm_model.keras"
+
+N_FEATURES_EXPECTED = 46
+N_CLASSES_EXPECTED = 34
+
+print("DATA_DIR:", DATA_DIR.resolve())
+print("MODEL_DIR:", MODEL_DIR.resolve())
+print("RESULTS_DIR:", RESULTS_DIR.resolve())
+
+# %%
+required_files = [
+    TRAIN_PATH, VAL_PATH, TEST_PATH,
+    ENCODER_PATH, CLASS_WEIGHTS_PATH, FEATURE_COLUMNS_PATH
+]
+
+missing_files = [str(p.resolve()) for p in required_files if not p.exists()]
+
+if missing_files:
+    raise FileNotFoundError(
+        "Missing required files:\n" + "\n".join(missing_files)
+    )
+
+print("All required data and artifact files are available.")
+
+# %%
+
+# ==========================================
+# Load Preprocessing Artifacts
+# ==========================================
+
+label_encoder = joblib.load(ENCODER_PATH)
+
+class_weights_dict = joblib.load(CLASS_WEIGHTS_PATH)
+
+feature_columns = joblib.load(FEATURE_COLUMNS_PATH)
+
+class_names = list(label_encoder.classes_)
+n_classes = len(class_names)
+
+print("Artifacts loaded successfully!")
+
+print("Number of features:", len(feature_columns))
+print("Number of classes:", n_classes)
+
+print("First classes:", class_names[:5])
+print("Number of class weights:", len(class_weights_dict))
+print("First weight entries:", list(class_weights_dict.items())[:5])
+
+
+assert len(feature_columns) == 46
+assert n_classes == 34
+
+assert set(class_weights_dict.keys()) == set(range(34))
+
+print("\nAll artifact checks passed successfully!")
+
+# %%
+train_df = pd.read_csv(TRAIN_PATH)
+val_df = pd.read_csv(VAL_PATH)
+
+expected_columns = feature_columns + ["label"]
+
+for split_name, frame in [("Train", train_df), ("Validation", val_df)]:
+    if list(frame.columns) != expected_columns:
+        raise ValueError(
+            f"{split_name} columns/order do not match feature_columns + label."
+        )
+    if frame.isna().any().any():
+        raise ValueError(f"{split_name} contains missing values.")
+
+print("Train shape:", train_df.shape)
+print("Validation shape:", val_df.shape)
+print("Train classes:", train_df["label"].nunique())
+print("Validation classes:", val_df["label"].nunique())
+
+# %%
+# Extract features
+X_train = train_df[feature_columns].to_numpy(dtype=np.float32)
+X_val = val_df[feature_columns].to_numpy(dtype=np.float32)
+
+# Labels are already encoded (0 to 33)
+y_train = train_df["label"].to_numpy(dtype=np.int32)
+y_val = val_df["label"].to_numpy(dtype=np.int32)
+
+# Verify dimensions
+assert X_train.shape[1] == 46
+assert X_val.shape[1] == 46
+
+# Verify class IDs
+assert y_train.min() >= 0 and y_train.max() < n_classes
+assert y_val.min() >= 0 and y_val.max() < n_classes
+
+print("Data loaded and verified successfully!")
 print("X_train:", X_train.shape)
-print("X_val  :", X_val.shape)
-print("X_test :", X_test.shape)
-print("Nombre de classes:", num_classes)
+print("y_train:", y_train.shape)
+print("X_val:", X_val.shape)
+print("y_val:", y_val.shape)
 
-# --- 5. Reshape pour CNN 1D ---
-# Conv1D attend un tenseur 3D (samples, timesteps, channels).
-# Ici : timesteps = 46 (les 46 caractéristiques), channels = 1.
-# On traite donc le vecteur de features comme une séquence de longueur 46
-# avec un seul canal, ce qui permet aux convolutions d'extraire des motifs
-# locaux le long de l'axe des caractéristiques.
-X_train_cnn = X_train.reshape((X_train.shape[0], X_train.shape[1], 1))
-X_val_cnn   = X_val.reshape((X_val.shape[0], X_val.shape[1], 1))
-X_test_cnn  = X_test.reshape((X_test.shape[0], X_test.shape[1], 1))
-
-# --- 6. One-Hot Encoding des étiquettes ---
-# La perte categorical_crossentropy attend des vecteurs de probabilité
-# de taille num_classes. Ex. : label 5 → [0,0,0,0,0,1,0,…,0] (34 cases).
-y_train_cat = to_categorical(y_train, num_classes=num_classes)
-y_val_cat   = to_categorical(y_val,   num_classes=num_classes)
-y_test_cat  = to_categorical(y_test,  num_classes=num_classes)
-
-# --- 7. Vérification des formes finales ---
-# Attendu :
-#   X_train_cnn : (170000, 46, 1)
-#   y_train_cat : (170000, 34)
-print("X_train_cnn:", X_train_cnn.shape)
-print("y_train_cat:", y_train_cat.shape)
+print("\nUnique training classes:", len(np.unique(y_train)))
+print("Unique validation classes:", len(np.unique(y_val)))
 
 # %%
-# ============================================================
-# CELLULE 3 — Construction et compilation du modèle CNN 1D
-# Rôle : définir l'architecture convolutive (2 blocs Conv1D + classifieur dense),
-#        la compiler avec Adam + categorical_crossentropy, puis afficher
-#        le résumé des couches et du nombre de paramètres.
-# ============================================================
+# Reshape data for LSTM
+X_train = X_train.reshape(-1, 46, 1)
+X_val = X_val.reshape(-1, 46, 1)
 
-model_cnn = Sequential([
-    # --- 1. Couche d'entrée ---
-    # Forme attendue : (46, 1) → 46 timesteps, 1 canal.
-    # C'est le contrat d'entrée du CNN : toute inférence devra fournir
-    # un vecteur de 46 caractéristiques dans cet ordre exact.
-    Input(shape=(X_train.shape[1], 1)),
+print("LSTM input shapes:")
+print("X_train:", X_train.shape)
+print("X_val:", X_val.shape)
 
-    # --- 2. Premier bloc convolutif ---
-    # Conv1D(filters=64, kernel_size=3) : détecte 64 motifs locaux
-    #   de longueur 3 le long de l'axe des caractéristiques.
-    # padding='same' : préserve la longueur 46 en sortie.
-    # BatchNormalization : normalise les activations (stabilité, convergence rapide).
-    # MaxPooling1D(pool_size=2) : divise la longueur par 2 (46 → 23) et
-    #   conserve l'activation maximale de chaque fenêtre.
-    Conv1D(filters=64, kernel_size=3, activation='relu', padding='same'),
-    BatchNormalization(),
-    MaxPooling1D(pool_size=2),
+assert X_train.shape[1:] == (46, 1)
+assert X_val.shape[1:] == (46, 1)
 
-    # --- 3. Deuxième bloc convolutif ---
-    # On augmente le nombre de filtres (64 → 128) pour capturer des motifs
-    # plus abstraits ; la longueur passe de 23 à 11 après le second pooling.
-    Conv1D(filters=128, kernel_size=3, activation='relu', padding='same'),
-    BatchNormalization(),
-    MaxPooling1D(pool_size=2),
+# %%
+# Calculate sample weights using numeric class IDs
 
-    # --- 4. Aplatissement avant le classifieur dense ---
-    # Flatten transforme la sortie 3D (11 × 128) en un vecteur 1D.
-    Flatten(),
-
-    # --- 5. Classifieur dense ---
-    # Dense(256, relu) + Dropout(0.4) : première couche dense avec
-    #   un dropout élevé (40%) pour limiter le surapprentissage.
-    # Dense(128, relu) + Dropout(0.3) : seconde couche dense plus petite.
-    # Dense(num_classes, softmax) : sortie de probabilité sur 34 classes.
-    Dense(256, activation='relu'),
-    Dropout(0.4),
-    Dense(128, activation='relu'),
-    Dropout(0.3),
-    Dense(num_classes, activation='softmax')
-])
-
-# --- 6. Compilation du modèle ---
-# Adam(learning_rate=0.001) : taux d'apprentissage initial 10^-3 (valeur
-#   standard pour les réseaux profonds sur données tabulaires).
-# categorical_crossentropy : perte adaptée aux étiquettes one-hot (34 classes).
-# metrics=['accuracy'] : on suit l'exactitude pendant l'entraînement.
-model_cnn.compile(
-    optimizer=Adam(learning_rate=0.001),
-    loss='categorical_crossentropy',
-    metrics=['accuracy']
+sample_weights = np.array(
+    [class_weights_dict[int(class_id)] for class_id in y_train],
+    dtype=np.float32
 )
 
-# --- 7. Résumé de l'architecture ---
-# model_cnn.summary() affiche, couche par couche :
-#   - le type de couche,
-#   - la forme de sortie,
-#   - le nombre de paramètres entraînables.
-# Objectif : vérifier la cohérence de l'architecture avant l'entraînement.
-model_cnn.summary()
+print("Sample weights generated successfully!")
+print("Sample weights shape:", sample_weights.shape)
+print("Minimum weight:", sample_weights.min())
+print("Maximum weight:", sample_weights.max())
+print("Mean weight:", sample_weights.mean())
+
+assert len(sample_weights) == len(y_train)
+assert np.all(np.isfinite(sample_weights))
+assert np.all(sample_weights > 0)
 
 # %%
-# ============================================================
-# CELLULE 4 — Callbacks et entraînement du modèle CNN
-# Rôle : configurer trois callbacks (checkpoint, early stopping, réduction
-#        du taux d'apprentissage) et lancer l'entraînement du CNN sur
-#        l'ensemble d'entraînement avec validation sur X_val_cnn.
-# ============================================================
+# Reshape data for LSTM
 
-# --- 1. Liste des callbacks de contrôle d'entraînement ---
+if X_train.ndim == 2:
+    X_train = X_train.reshape(-1, 46, 1)
+
+if X_val.ndim == 2:
+    X_val = X_val.reshape(-1, 46, 1)
+
+print("LSTM data shapes:")
+print("X_train:", X_train.shape)
+print("X_val:", X_val.shape)
+print("y_train:", y_train.shape)
+print("y_val:", y_val.shape)
+
+# Verify shapes
+assert X_train.shape[1:] == (46, 1)
+assert X_val.shape[1:] == (46, 1)
+
+assert X_train.shape[0] == y_train.shape[0]
+assert X_val.shape[0] == y_val.shape[0]
+
+print("\nLSTM input data verified successfully!")
+
+# %%
+# Verify sample weights
+
+print("Sample weights information:")
+print("Shape:", sample_weights.shape)
+print("Minimum:", sample_weights.min())
+print("Maximum:", sample_weights.max())
+print("Mean:", sample_weights.mean())
+
+assert sample_weights.shape[0] == y_train.shape[0]
+assert np.all(np.isfinite(sample_weights))
+assert np.all(sample_weights > 0)
+
+print("\nSample weights verified successfully!")
+
+# %%
+# TensorFlow Dataset configuration
+
+BATCH_SIZE = 256
+AUTOTUNE = tf.data.AUTOTUNE
+
+# Training dataset
+train_dataset = tf.data.Dataset.from_tensor_slices(
+    (X_train, y_train, sample_weights)
+)
+
+train_dataset = (
+    train_dataset
+    .shuffle(
+        buffer_size=min(len(X_train), 20000),
+        seed=42,
+        reshuffle_each_iteration=True
+    )
+    .batch(BATCH_SIZE)
+    .prefetch(AUTOTUNE)
+)
+
+# Validation dataset
+val_dataset = tf.data.Dataset.from_tensor_slices(
+    (X_val, y_val)
+)
+
+val_dataset = (
+    val_dataset
+    .batch(BATCH_SIZE)
+    .prefetch(AUTOTUNE)
+)
+
+print("TensorFlow datasets created successfully!")
+print("Batch size:", BATCH_SIZE)
+print("Training batches:", tf.data.experimental.cardinality(train_dataset).numpy())
+print("Validation batches:", tf.data.experimental.cardinality(val_dataset).numpy())
+
+# %%
+# Build LSTM model
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import (
+    Input,
+    LSTM,
+    Dense,
+    Dropout
+)
+
+model = Sequential([
+    Input(shape=(46, 1)),
+
+    LSTM(
+        64,
+        return_sequences=True,
+        name="lstm_1"
+    ),
+
+    Dropout(0.25),
+
+    LSTM(
+        32,
+        name="lstm_2"
+    ),
+
+    Dropout(0.30),
+
+    Dense(
+        64,
+        activation="relu",
+        name="dense_hidden"
+    ),
+
+    Dropout(0.25),
+
+    Dense(
+        n_classes,
+        activation="softmax",
+        name="output"
+    )
+])
+
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(
+        learning_rate=0.001
+    ),
+    loss="sparse_categorical_crossentropy",
+    metrics=["sparse_categorical_accuracy"]
+)
+
+model.summary()
+
+# %%
+# Test model output
+
+sample_input = X_train[:4]
+
+sample_output = model.predict(
+    sample_input,
+    verbose=0
+)
+
+print("Input shape:", sample_input.shape)
+print("Output shape:", sample_output.shape)
+
+print("\nProbability sums:")
+print(np.sum(sample_output, axis=1))
+
+assert sample_output.shape == (4, n_classes)
+assert np.allclose(
+    np.sum(sample_output, axis=1),
+    1.0,
+    atol=1e-5
+)
+
+print("\nModel architecture verified successfully!")
+
+# %%
+# Training callbacks
+
+from tensorflow.keras.callbacks import (
+    ModelCheckpoint,
+    EarlyStopping,
+    ReduceLROnPlateau
+)
+
+from pathlib import Path
+
+LSTM_RESULTS_DIR = Path("../results/LSTM")
+LSTM_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+LSTM_MODEL_DIR = Path("../saved_models")
+LSTM_MODEL_DIR.mkdir(parents=True, exist_ok=True)
+
+CHECKPOINT_PATH = LSTM_MODEL_DIR / "best_lstm_checkpoint.keras"
+FINAL_MODEL_PATH = LSTM_MODEL_DIR / "best_lstm_model.keras"
+
 callbacks = [
-    # --- 1.1 ModelCheckpoint : sauvegarde du meilleur modèle ---
-    # Sauvegarde les poids à chaque fois que val_accuracy s'améliore.
-    # save_best_only=True : on ne conserve que le meilleur modèle (pas tous).
-    # verbose=1 : affiche un message à chaque sauvegarde.
-    # Le fichier .keras contient architecture + poids + état d'optimiseur.
+
     ModelCheckpoint(
-        "../saved_models/best_cnn_model.keras",
-        monitor='val_accuracy',
+        filepath=str(CHECKPOINT_PATH),
+        monitor="val_loss",
         save_best_only=True,
+        mode="min",
         verbose=1
     ),
 
-    # --- 1.2 EarlyStopping : arrêt anticipé ---
-    # Si val_loss ne s'améliore pas pendant 5 époques consécutives,
-    # l'entraînement s'arrête et les meilleurs poids sont restaurés
-    # (restore_best_weights=True). Objectif : éviter le surapprentissage
-    # et économiser du temps de calcul.
     EarlyStopping(
-        monitor='val_loss',
-        patience=5,
-        restore_best_weights=True
+        monitor="val_loss",
+        patience=8,
+        restore_best_weights=True,
+        verbose=1
     ),
 
-    # --- 1.3 ReduceLROnPlateau : réduction du taux d'apprentissage ---
-    # Si val_loss stagne pendant 2 époques, le taux d'apprentissage est
-    # multiplié par 0,5 (factor=0.5), jusqu'à un minimum de 10^-6 (min_lr).
-    # Objectif : permettre au modèle de sortir d'un plateau local et de
-    # raffiner la convergence en fin d'entraînement.
     ReduceLROnPlateau(
-        monitor='val_loss',
+        monitor="val_loss",
         factor=0.5,
-        patience=2,
-        min_lr=1e-6
+        patience=3,
+        min_lr=1e-6,
+        verbose=1
     )
 ]
 
-# --- 2. Entraînement du modèle CNN ---
-# X_train_cnn / y_train_cat : données d'entraînement (170 000 × 46 × 1)
-#                             et étiquettes one-hot (170 000 × 34)
-# validation_data           : suivi sur l'ensemble de validation à chaque époque
-# epochs=20                 : nombre maximal d'époques (EarlyStopping peut arrêter avant)
-# batch_size=256            : 256 exemples par mise à jour des poids
-#                             (compromis mémoire / stabilité des gradients)
-# callbacks=callbacks       : applique les trois callbacks définis ci-dessus
-# verbose=1                 : affiche une barre de progression et les métriques par époque
-history = model_cnn.fit(
-    X_train_cnn, y_train_cat,
-    validation_data=(X_val_cnn, y_val_cat),
-    epochs=20,
-    batch_size=256,
+print("Callbacks configured successfully!")
+
+# %%
+# Train LSTM model
+
+EPOCHS = 50
+
+history = model.fit(
+    train_dataset,
+    validation_data=val_dataset,
+    epochs=EPOCHS,
     callbacks=callbacks,
     verbose=1
 )
 
-# %%
-# ============================================================
-# CELLULE 5 — Évaluation du modèle CNN sur l'ensemble de test
-# Rôle : générer les prédictions sur les données de test non vues,
-#        calculer les quatre métriques globales (accuracy, précision,
-#        rappel, F1 pondérés) et afficher le rapport de classification
-#        détaillé classe par classe.
-# ============================================================
-
-# --- 1. Prédiction des probabilités sur l'ensemble de test ---
-# model_cnn.predict() renvoie un tableau (N_test, 34) de probabilités
-# (grâce à la couche finale Dense(34, softmax)).
-# X_test_cnn : tenseur (26242, 46, 1) — jamais utilisé à l'entraînement.
-y_pred_prob = model_cnn.predict(X_test_cnn)
-
-# --- 2. Conversion des probabilités en indices de classe prédits ---
-# np.argmax(..., axis=1) sélectionne l'indice de la probabilité maximale
-# pour chaque échantillon → vecteur d'entiers (0 à 33).
-y_pred = np.argmax(y_pred_prob, axis=1)
-
-# --- 3. Calcul des métriques globales (pondérées par le support) ---
-# average='weighted' : chaque classe est pondérée par son nombre d'exemples
-# dans y_test. Cela reflète l'importance réelle des classes fréquentes
-# (DDoS-ICMP_Flood = 1000) vs rares (Uploading_Attack = 33).
-# zero_division=0 : évite les avertissements si une classe n'est jamais prédite.
-acc  = accuracy_score(y_test, y_pred)
-prec = precision_score(y_test, y_pred, average='weighted', zero_division=0)
-rec  = recall_score(y_test, y_pred, average='weighted', zero_division=0)
-f1   = f1_score(y_test, y_pred, average='weighted', zero_division=0)
-
-# --- 4. Affichage des quatre métriques globales ---
-print(f"Accuracy              : {acc:.4f}")
-print(f"Precision (weighted)  : {prec:.4f}")
-print(f"Recall (weighted)     : {rec:.4f}")
-print(f"F1-Score (weighted)   : {f1:.4f}")
-
-# --- 5. Rapport de classification détaillé (par classe) ---
-# Pour chaque classe, affiche : précision, rappel, F1-score et support
-# (nombre d'exemples dans y_test). Utile pour identifier les classes
-# bien détectées (DDoS) vs les classes rares ou recouvrantes (XSS, Backdoor…).
-# target_names : remplace les indices numériques par les vrais noms de classes
-# issus de l'encodeur (encoder.classes_).
-print("\nRapport de classification:\n")
-print(classification_report(
-    y_test, y_pred,
-    target_names=encoder.classes_,
-    zero_division=0
-))
+print("\nLSTM training completed successfully!")
 
 # %%
-# ============================================================
-# CELLULE 6 — Tracé des courbes d'apprentissage du CNN
-# Rôle : visualiser l'évolution de l'accuracy et de la loss, en
-#        entraînement vs validation, pour diagnostiquer le comportement
-#        du modèle (convergence, surapprentissage, instabilité) et
-#        sauvegarder la figure dans saved_models/ pour le rapport.
-# ============================================================
+# Load the best checkpoint
 
-# --- 1. Création de la figure globale ---
-# figsize=(12, 4) : deux graphiques côte à côte dans une figure large.
-plt.figure(figsize=(12, 4))
+if not CHECKPOINT_PATH.exists():
+    raise FileNotFoundError(
+        f"Best checkpoint not found: {CHECKPOINT_PATH}"
+    )
 
-# --- 2. Premier sous-graphique : Accuracy ---
-# subplot(1, 2, 1) : grille de 1 ligne, 2 colonnes → position 1 (gauche).
-plt.subplot(1, 2, 1)
-# Courbes Train vs Validation de l'accuracy, récupérées depuis history.history
-plt.plot(history.history['accuracy'], label='Train')
-plt.plot(history.history['val_accuracy'], label='Validation')
-plt.title('CNN Accuracy')
-plt.xlabel('Epoch')
-plt.ylabel('Accuracy')
-plt.legend()
+model = tf.keras.models.load_model(
+    str(CHECKPOINT_PATH)
+)
 
-# --- 3. Second sous-graphique : Loss ---
-# subplot(1, 2, 2) : position 2 (droite).
-plt.subplot(1, 2, 2)
-plt.plot(history.history['loss'], label='Train')
-plt.plot(history.history['val_loss'], label='Validation')
-plt.title('CNN Loss')
-plt.xlabel('Epoch')
-plt.ylabel('Loss')
-plt.legend()
+# Save final best model
+model.save(str(FINAL_MODEL_PATH))
 
-# --- 4. Mise en page et sauvegarde ---
-# tight_layout : ajuste automatiquement les marges pour éviter les chevauchements.
-# savefig(..., dpi=150) : enregistre l'image haute résolution pour le rapport LaTeX.
-# show() : affiche la figure dans le notebook.
+print("Best LSTM model loaded and saved successfully!")
+print("Model path:", FINAL_MODEL_PATH.resolve())
+
+# %%
+# Save training history
+
+history_df = pd.DataFrame(history.history)
+
+history_path = LSTM_RESULTS_DIR / "lstm_training_history.csv"
+
+history_df.to_csv(
+    history_path,
+    index=False
+)
+
+print("Training history saved:", history_path)
+
+print("\nBest training accuracy:",
+      history_df["sparse_categorical_accuracy"].max())
+
+print("Best validation accuracy:",
+      history_df["val_sparse_categorical_accuracy"].max())
+
+print("Best validation loss:",
+      history_df["val_loss"].min())
+
+# %%
+# Plot training and validation curves
+
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+
+# Accuracy
+axes[0].plot(
+    history.history["sparse_categorical_accuracy"],
+    label="Training Accuracy"
+)
+
+axes[0].plot(
+    history.history["val_sparse_categorical_accuracy"],
+    label="Validation Accuracy"
+)
+
+axes[0].set_title("LSTM Accuracy")
+axes[0].set_xlabel("Epoch")
+axes[0].set_ylabel("Accuracy")
+axes[0].legend()
+axes[0].grid(True, alpha=0.3)
+
+# Loss
+axes[1].plot(
+    history.history["loss"],
+    label="Training Loss"
+)
+
+axes[1].plot(
+    history.history["val_loss"],
+    label="Validation Loss"
+)
+
+axes[1].set_title("LSTM Loss")
+axes[1].set_xlabel("Epoch")
+axes[1].set_ylabel("Loss")
+axes[1].legend()
+axes[1].grid(True, alpha=0.3)
+
 plt.tight_layout()
-plt.savefig("../saved_models/cnn_training_curves.png", dpi=150)
+
+plot_path = LSTM_RESULTS_DIR / "lstm_training_curves.png"
+
+plt.savefig(
+    plot_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
 plt.show()
 
+print("Training curves saved:", plot_path)
+
 # %%
-# ============================================================
-# CELLULE 7 — Matrice de confusion et sauvegarde des métriques CNN
-# Rôle : calculer et afficher la matrice de confusion multiclasse
-#        (34 × 34) du CNN, la sauvegarder en image, puis exporter
-#        les quatre métriques globales dans cnn_metrics.json pour
-#        la comparaison ultérieure avec LSTM et l'arbre de décision.
-# ============================================================
+# Evaluation metrics
 
-# --- 1. Calcul de la matrice de confusion ---
-# confusion_matrix(y_test, y_pred) renvoie une matrice 34 × 34 :
-#   - ligne i    : classe réelle i
-#   - colonne j  : classe prédite j
-# Diagonale = classifications correctes ; hors diagonale = confusions.
-cm = confusion_matrix(y_test, y_pred)
-
-# --- 2. Tracé de la heatmap ---
-# figsize=(16, 14) : grande figure pour rendre les 34 × 34 cellules lisibles.
-# annot=False : pas de chiffres dans les cases (trop denses sur 34 classes) ;
-#               le rapport de classification (cellule 5) fournit déjà les chiffres.
-# cmap='Blues' : palette monochrome du clair au foncé (diagonale sombre attendue).
-# xticklabels / yticklabels : noms réels des 34 classes (issus de l'encodeur).
-plt.figure(figsize=(16, 14))
-sns.heatmap(
-    cm, annot=False, cmap='Blues',
-    xticklabels=encoder.classes_,
-    yticklabels=encoder.classes_
+from sklearn.metrics import (
+    accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    classification_report,
+    confusion_matrix
 )
-plt.title("Matrice de confusion CNN (34 classes)")
-plt.xlabel("Prédictions")
-plt.ylabel("Vérités")
+
+print("Evaluation metrics imported successfully!")
+
+# %%
+# Predict validation dataset
+
+X_val_dataset = val_dataset.map(
+    lambda features, labels: features
+)
+
+y_val_pred_prob = model.predict(
+    X_val_dataset,
+    verbose=1
+)
+
+y_val_pred = np.argmax(
+    y_val_pred_prob,
+    axis=1
+)
+
+print("Validation prediction completed!")
+print("Predictions shape:", y_val_pred.shape)
+
+assert len(y_val_pred) == len(y_val)
+
+# %%
+# Calculate validation metrics
+
+validation_metrics = {
+    "accuracy": accuracy_score(y_val, y_val_pred),
+
+    "macro_precision": precision_score(
+        y_val, y_val_pred,
+        average="macro",
+        zero_division=0
+    ),
+
+    "macro_recall": recall_score(
+        y_val, y_val_pred,
+        average="macro",
+        zero_division=0
+    ),
+
+    "macro_f1": f1_score(
+        y_val, y_val_pred,
+        average="macro",
+        zero_division=0
+    ),
+
+    "weighted_precision": precision_score(
+        y_val, y_val_pred,
+        average="weighted",
+        zero_division=0
+    ),
+
+    "weighted_recall": recall_score(
+        y_val, y_val_pred,
+        average="weighted",
+        zero_division=0
+    ),
+
+    "weighted_f1": f1_score(
+        y_val, y_val_pred,
+        average="weighted",
+        zero_division=0
+    )
+}
+
+print("LSTM Validation Results")
+print("=" * 45)
+
+for metric, value in validation_metrics.items():
+    print(f"{metric:25s}: {value:.6f}")
+
+# %%
+# Generate validation classification report
+
+val_report = classification_report(
+    y_val,
+    y_val_pred,
+    labels=np.arange(n_classes),
+    target_names=class_names,
+    output_dict=True,
+    zero_division=0
+)
+
+val_report_df = pd.DataFrame(val_report).transpose()
+
+val_report_path = (
+    LSTM_RESULTS_DIR / "lstm_validation_classification_report.csv"
+)
+
+val_report_df.to_csv(val_report_path)
+
+print("Validation classification report saved:")
+print(val_report_path)
+
+display(val_report_df.head(10))
+
+# %%
+# Generate normalized validation confusion matrix
+
+val_cm = confusion_matrix(
+    y_val,
+    y_val_pred,
+    labels=np.arange(n_classes)
+)
+
+val_cm_normalized = np.divide(
+    val_cm.astype(np.float64),
+    val_cm.sum(axis=1, keepdims=True),
+    out=np.zeros_like(val_cm, dtype=np.float64),
+    where=val_cm.sum(axis=1, keepdims=True) != 0
+)
+
+plt.figure(figsize=(18, 15))
+
+sns.heatmap(
+    val_cm_normalized,
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.title("LSTM - Validation Normalized Confusion Matrix")
+plt.xlabel("Predicted Class")
+plt.ylabel("True Class")
 plt.xticks(rotation=90)
 plt.yticks(rotation=0)
 plt.tight_layout()
-plt.savefig("../saved_models/cnn_confusion_matrix.png", dpi=150)
+
+val_cm_path = (
+    LSTM_RESULTS_DIR / "lstm_validation_confusion_matrix.png"
+)
+
+plt.savefig(
+    val_cm_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
 plt.show()
 
-# --- 3. Construction du dictionnaire de métriques ---
-# float(...) convertit les scalaires numpy (float64) en float Python natif,
-# ce qui garantit la sérialisation JSON sans erreur de type.
-metrics = {
-    "model": "CNN",
-    "accuracy": float(acc),
-    "precision": float(prec),
-    "recall": float(rec),
-    "f1_score": float(f1)
+print("Validation confusion matrix saved:", val_cm_path)
+
+# %%
+# Verify test dataset
+
+from pathlib import Path
+
+TEST_PROCESSED_PATH = Path(
+    "../data/processed_data/test_processed.csv"
+)
+
+assert TEST_PROCESSED_PATH.exists(), (
+    f"Test dataset not found: {TEST_PROCESSED_PATH.resolve()}"
+)
+
+print("Test dataset found successfully!")
+print("Path:", TEST_PROCESSED_PATH.resolve())
+
+# %%
+# Chunk-based prediction on test dataset
+
+CHUNK_SIZE = 100_000
+
+y_test_all = []
+y_test_pred_all = []
+
+test_chunks = pd.read_csv(
+    TEST_PROCESSED_PATH,
+    chunksize=CHUNK_SIZE
+)
+
+total_chunks = 0
+
+for chunk in test_chunks:
+
+    # Extract features
+    X_chunk = chunk[feature_columns].to_numpy(
+        dtype=np.float32
+    )
+
+    # Extract already encoded labels
+    y_chunk = chunk["label"].to_numpy(
+        dtype=np.int32
+    )
+
+    # Reshape for LSTM
+    X_chunk = X_chunk.reshape(-1, 46, 1)
+
+    # Predict
+    predictions = model.predict(
+        X_chunk,
+        batch_size=BATCH_SIZE,
+        verbose=0
+    )
+
+    y_pred_chunk = np.argmax(
+        predictions,
+        axis=1
+    )
+
+    # Store results
+    y_test_all.append(y_chunk)
+    y_test_pred_all.append(y_pred_chunk)
+
+    total_chunks += 1
+
+    print(
+        f"Processed chunk {total_chunks} "
+        f"- Samples: {len(y_chunk):,}"
+    )
+
+# Concatenate all predictions
+y_test = np.concatenate(y_test_all)
+y_test_pred = np.concatenate(y_test_pred_all)
+
+print("\nTest prediction completed!")
+print("Total chunks:", total_chunks)
+print("Test samples:", len(y_test))
+print("Predictions:", len(y_test_pred))
+
+assert len(y_test) == len(y_test_pred)
+
+# %%
+# Calculate test metrics
+
+test_metrics = {
+    "accuracy": accuracy_score(y_test, y_test_pred),
+
+    "macro_precision": precision_score(
+        y_test, y_test_pred,
+        average="macro",
+        zero_division=0
+    ),
+
+    "macro_recall": recall_score(
+        y_test, y_test_pred,
+        average="macro",
+        zero_division=0
+    ),
+
+    "macro_f1": f1_score(
+        y_test, y_test_pred,
+        average="macro",
+        zero_division=0
+    ),
+
+    "weighted_precision": precision_score(
+        y_test, y_test_pred,
+        average="weighted",
+        zero_division=0
+    ),
+
+    "weighted_recall": recall_score(
+        y_test, y_test_pred,
+        average="weighted",
+        zero_division=0
+    ),
+
+    "weighted_f1": f1_score(
+        y_test, y_test_pred,
+        average="weighted",
+        zero_division=0
+    )
 }
 
-# --- 4. Sauvegarde des métriques au format JSON ---
-# indent=4 : fichier lisible (utile pour le rapport et le débogage).
-# cnn_metrics.json sera relu par 04_model_comparison.ipynb.
-with open("../saved_models/cnn_metrics.json", "w") as f:
-    json.dump(metrics, f, indent=4)
+print("LSTM Test Results")
+print("=" * 45)
 
-# --- 5. Message de confirmation ---
-print("Modèle CNN, courbes, matrice et métriques sauvegardés avec succès.")
+for metric, value in test_metrics.items():
+    print(f"{metric:25s}: {value:.6f}")
 
 # %%
-# ============================================================
-# CELLULE 8 — Sauvegarde finale des métriques CNN au format JSON
-# Rôle : reprendre les quatre métriques globales calculées dans la cellule 5,
-#        les convertir en types Python natifs pour la sérialisation JSON,
-#        les écrire dans cnn_metrics.json et les afficher en confirmation.
-# ============================================================
+# Generate test classification report
 
-# --- 1. Import de la bibliothèque JSON ---
-# json.dump() écrit un objet Python dans un fichier au format JSON,
-# lisible par n'importe quel langage (utile pour Django, React, LaTeX).
-import json
+test_report = classification_report(
+    y_test,
+    y_test_pred,
+    labels=np.arange(n_classes),
+    target_names=class_names,
+    output_dict=True,
+    zero_division=0
+)
 
-# --- 2. Construction du dictionnaire de métriques ---
-# float(...) convertit les scalaires numpy (np.float64) en float Python natif.
-# Sans cela, json.dump lèverait une erreur de sérialisation (TypeError).
-metrics = {
-    "model": "CNN",
-    "accuracy": float(acc),
-    "precision": float(prec),
-    "recall": float(rec),
-    "f1_score": float(f1)
+test_report_df = pd.DataFrame(test_report).transpose()
+
+test_report_path = (
+    LSTM_RESULTS_DIR / "lstm_test_classification_report.csv"
+)
+
+test_report_df.to_csv(test_report_path)
+
+print("Test classification report saved:")
+print(test_report_path)
+
+display(test_report_df.head(10))
+
+# %%
+# Generate normalized test confusion matrix
+
+test_cm = confusion_matrix(
+    y_test,
+    y_test_pred,
+    labels=np.arange(n_classes)
+)
+
+test_cm_normalized = np.divide(
+    test_cm.astype(np.float64),
+    test_cm.sum(axis=1, keepdims=True),
+    out=np.zeros_like(test_cm, dtype=np.float64),
+    where=test_cm.sum(axis=1, keepdims=True) != 0
+)
+
+plt.figure(figsize=(18, 15))
+
+sns.heatmap(
+    test_cm_normalized,
+    cmap="Blues",
+    xticklabels=class_names,
+    yticklabels=class_names
+)
+
+plt.title("LSTM - Test Normalized Confusion Matrix")
+plt.xlabel("Predicted Class")
+plt.ylabel("True Class")
+plt.xticks(rotation=90)
+plt.yticks(rotation=0)
+plt.tight_layout()
+
+test_cm_path = (
+    LSTM_RESULTS_DIR / "lstm_test_confusion_matrix.png"
+)
+
+plt.savefig(
+    test_cm_path,
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+
+print("Test confusion matrix saved:", test_cm_path)
+
+# %%
+# Save LSTM experiment summary
+
+experiment_summary = {
+    "model_name": "LSTM",
+
+    "architecture": {
+        "input_shape": [46, 1],
+        "lstm_1_units": 64,
+        "lstm_2_units": 32,
+        "dense_units": 64,
+        "output_classes": n_classes,
+        "dropout_rates": [0.25, 0.30, 0.25]
+    },
+
+    "training_configuration": {
+        "epochs_requested": EPOCHS,
+        "epochs_completed": len(history.history["loss"]),
+        "batch_size": BATCH_SIZE,
+        "learning_rate": 0.001,
+        "optimizer": "Adam",
+        "loss": "Sparse Categorical Crossentropy",
+        "class_weighting": True,
+        "smote_applied": False
+    },
+
+    "validation_metrics": {
+        key: float(value)
+        for key, value in validation_metrics.items()
+    },
+
+    "test_metrics": {
+        key: float(value)
+        for key, value in test_metrics.items()
+    },
+
+    "methodological_note": (
+        "The 46 tabular features are treated as a pseudo-sequence "
+        "by the LSTM. They do not represent genuine temporal "
+        "observations or consecutive network packets."
+    )
 }
 
-# --- 3. Écriture du fichier JSON sur disque ---
-# indent=4 : fichier indenté et lisible (débogage, revue, rapport).
-# Le fichier cnn_metrics.json sera relu par 04_model_comparison.ipynb
-# pour construire les tableaux de comparaison CNN / LSTM / Arbre de décision.
-with open("../saved_models/cnn_metrics.json", "w") as f:
-    json.dump(metrics, f, indent=4)
+summary_path = (
+    LSTM_RESULTS_DIR / "lstm_experiment_summary.json"
+)
 
-# --- 4. Confirmation visuelle ---
-# On affiche le contenu exact du fichier sauvegardé pour vérification.
-print("Métriques CNN sauvegardées avec succès :")
-print(json.dumps(metrics, indent=4))
+with open(summary_path, "w", encoding="utf-8") as file:
+    json.dump(
+        experiment_summary,
+        file,
+        indent=4,
+        ensure_ascii=False
+    )
 
-# %%
-# ============================================================
-# CELLULE 9 — Vérification finale des artefacts sauvegardés pour le CNN
-# Rôle : s'assurer que les quatre fichiers produits par l'entraînement
-#        et l'évaluation du CNN existent bien dans saved_models/, avant
-#        de passer au notebook suivant (LSTM puis comparaison).
-# ============================================================
-
-import os
-
-# --- Liste des artefacts attendus pour le CNN ---
-# best_cnn_model.keras      : modèle entraîné (meilleur val_accuracy)
-# cnn_metrics.json          : les quatre métriques globales (accuracy, precision,
-#                             recall, f1_score) exportées pour la comparaison
-# cnn_confusion_matrix.png  : matrice de confusion 34 × 34 (pour le rapport)
-# cnn_training_curves.png   : courbes accuracy/loss train vs validation
-for f in ["best_cnn_model.keras", "cnn_metrics.json", "cnn_confusion_matrix.png", "cnn_training_curves.png"]:
-    # Construit le chemin complet vers saved_models/<f>
-    path = os.path.join("../saved_models", f)
-    # os.path.exists(path) → True si présent, False sinon
-    print(f, "->", "OK" if os.path.exists(path) else "MANQUANT")
+print("Experiment summary saved successfully!")
+print(summary_path)
 
 # %%
-# ============================================================
-# CELLULE 10 — Affichage lisible des quatre métriques globales du CNN
-# Rôle : réafficher, sous forme compacte et alignée, les valeurs
-#        d'accuracy, precision, recall et F1-score pondérés calculées
-#        dans la cellule d'évaluation, pour vérification rapide
-#        et pour faciliter la copie dans le rapport.
-# ============================================================
+# Verify all LSTM output files
 
-# --- Format d'affichage : {valeur:.4f} → 4 décimales ---
-# Les chaînes sont alignées sur 24 caractères pour un rendu propre.
-# 'weighted' rappelle que chaque classe est pondérée par son support.
-print(f"Accuracy              : {acc:.4f}")
-print(f"Precision (weighted)  : {prec:.4f}")
-print(f"Recall (weighted)     : {rec:.4f}")
-print(f"F1-Score (weighted)   : {f1:.4f}")
+expected_files = [
+    FINAL_MODEL_PATH,
+    history_path,
+    plot_path,
+    val_report_path,
+    val_cm_path,
+    test_report_path,
+    test_cm_path,
+    summary_path
+]
+
+print("LSTM OUTPUT FILES")
+print("=" * 55)
+
+all_files_exist = True
+
+for file_path in expected_files:
+
+    exists = file_path.exists()
+
+    print(
+        f"{'OK' if exists else 'MISSING'}: "
+        f"{file_path.name}"
+    )
+
+    if not exists:
+        all_files_exist = False
+
+assert all_files_exist, "Some LSTM output files are missing!"
+
+print("\nAll LSTM output files verified successfully!")
 
 
