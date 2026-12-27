@@ -1,4 +1,5 @@
 # %%
+# Standard library imports for OS operations, serialization, randomness, and file paths
 import os
 import json
 import pickle
@@ -7,12 +8,14 @@ import warnings
 import joblib
 from pathlib import Path
 
+# Core scientific computing and visualization libraries
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
 import tensorflow as tf
 
+# Scikit-learn evaluation metrics and class weighting utilities
 from sklearn.metrics import (
     accuracy_score,
     precision_recall_fscore_support,
@@ -21,13 +24,16 @@ from sklearn.metrics import (
 )
 from sklearn.utils.class_weight import compute_class_weight
 
+# Suppress non-critical FutureWarnings to keep notebook logs readable
 warnings.filterwarnings("ignore", category=FutureWarning)
 
+# Print runtime environment diagnostics (TensorFlow version, working directory, GPUs)
 print("TensorFlow version:", tf.__version__)
 print("Working directory:", Path.cwd())
 print("GPU devices:", tf.config.list_physical_devices("GPU"))
 
 # %%
+# Global training hyperparameters and reproducibility settings
 SEED = 42
 BATCH_SIZE = 256
 EPOCHS = 50
@@ -35,36 +41,45 @@ LEARNING_RATE = 1e-3
 EARLY_STOPPING_PATIENCE = 8
 REDUCE_LR_PATIENCE = 3
 
+# Seed Python, NumPy, and TensorFlow RNGs for deterministic runs
 random.seed(SEED)
 np.random.seed(SEED)
 tf.random.set_seed(SEED)
 
+# Define project directories for processed data, saved models, and experiment outputs
 DATA_DIR = Path("../data/processed_data")
 MODEL_DIR = Path("../saved_models")
 RESULTS_DIR = Path("../results/LSTM")
 
+# Create output directories if they do not already exist
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
+# Dataset split paths
 TRAIN_PATH = DATA_DIR / "train_processed.csv"
 VAL_PATH = DATA_DIR / "validation_processed.csv"
 TEST_PATH = DATA_DIR / "test_processed.csv"
 
+# Preprocessing artifact paths generated during data preparation
 ENCODER_PATH = MODEL_DIR / "encoder.pkl"
 CLASS_WEIGHTS_PATH = MODEL_DIR / "class_weights.pkl"
 FEATURE_COLUMNS_PATH = MODEL_DIR / "feature_columns.pkl"
 
+# Model checkpoint and final exported model paths
 CHECKPOINT_PATH = MODEL_DIR / "best_lstm_checkpoint.keras"
 FINAL_MODEL_PATH = MODEL_DIR / "best_lstm_model.keras"
 
+# Expected CICIoT23 tabular schema dimensions
 N_FEATURES_EXPECTED = 46
 N_CLASSES_EXPECTED = 34
 
+# Log resolved directory paths
 print("DATA_DIR:", DATA_DIR.resolve())
 print("MODEL_DIR:", MODEL_DIR.resolve())
 print("RESULTS_DIR:", RESULTS_DIR.resolve())
 
 # %%
+# Verify all required dataset files and serialized artifacts exist before loading
 required_files = [
     TRAIN_PATH, VAL_PATH, TEST_PATH,
     ENCODER_PATH, CLASS_WEIGHTS_PATH, FEATURE_COLUMNS_PATH
@@ -85,12 +100,14 @@ print("All required data and artifact files are available.")
 # Load Preprocessing Artifacts
 # ==========================================
 
+# Load fitted label encoder, precomputed class weights, and ordered feature list
 label_encoder = joblib.load(ENCODER_PATH)
 
 class_weights_dict = joblib.load(CLASS_WEIGHTS_PATH)
 
 feature_columns = joblib.load(FEATURE_COLUMNS_PATH)
 
+# Extract class names and total number of target classes
 class_names = list(label_encoder.classes_)
 n_classes = len(class_names)
 
@@ -103,7 +120,7 @@ print("First classes:", class_names[:5])
 print("Number of class weights:", len(class_weights_dict))
 print("First weight entries:", list(class_weights_dict.items())[:5])
 
-
+# Enforce expected schema and class-weight key coverage
 assert len(feature_columns) == 46
 assert n_classes == 34
 
@@ -112,11 +129,14 @@ assert set(class_weights_dict.keys()) == set(range(34))
 print("\nAll artifact checks passed successfully!")
 
 # %%
+# Load preprocessed train and validation splits into memory
 train_df = pd.read_csv(TRAIN_PATH)
 val_df = pd.read_csv(VAL_PATH)
 
+# Expected column order: 46 scaled features followed by encoded target label
 expected_columns = feature_columns + ["label"]
 
+# Validate column parity, ordering, and absence of missing values
 for split_name, frame in [("Train", train_df), ("Validation", val_df)]:
     if list(frame.columns) != expected_columns:
         raise ValueError(
@@ -131,19 +151,19 @@ print("Train classes:", train_df["label"].nunique())
 print("Validation classes:", val_df["label"].nunique())
 
 # %%
-# Extract features
+# Extract feature matrices (float32 for memory efficiency)
 X_train = train_df[feature_columns].to_numpy(dtype=np.float32)
 X_val = val_df[feature_columns].to_numpy(dtype=np.float32)
 
-# Labels are already encoded (0 to 33)
+# Labels are already integer-encoded (0 to 33)
 y_train = train_df["label"].to_numpy(dtype=np.int32)
 y_val = val_df["label"].to_numpy(dtype=np.int32)
 
-# Verify dimensions
+# Verify feature dimensions
 assert X_train.shape[1] == 46
 assert X_val.shape[1] == 46
 
-# Verify class IDs
+# Verify encoded class IDs are within valid range
 assert y_train.min() >= 0 and y_train.max() < n_classes
 assert y_val.min() >= 0 and y_val.max() < n_classes
 
@@ -157,7 +177,7 @@ print("\nUnique training classes:", len(np.unique(y_train)))
 print("Unique validation classes:", len(np.unique(y_val)))
 
 # %%
-# Reshape data for LSTM
+# Reshape tabular features into (samples, timesteps=46, channels=1) for LSTM input
 X_train = X_train.reshape(-1, 46, 1)
 X_val = X_val.reshape(-1, 46, 1)
 
@@ -169,7 +189,7 @@ assert X_train.shape[1:] == (46, 1)
 assert X_val.shape[1:] == (46, 1)
 
 # %%
-# Calculate sample weights using numeric class IDs
+# Map per-class weights to per-sample weights for the training set
 
 sample_weights = np.array(
     [class_weights_dict[int(class_id)] for class_id in y_train],
@@ -182,12 +202,13 @@ print("Minimum weight:", sample_weights.min())
 print("Maximum weight:", sample_weights.max())
 print("Mean weight:", sample_weights.mean())
 
+# Verify sample weight length, finiteness, and positivity
 assert len(sample_weights) == len(y_train)
 assert np.all(np.isfinite(sample_weights))
 assert np.all(sample_weights > 0)
 
 # %%
-# Reshape data for LSTM
+# Defensive reshape check in case input arrays are still 2D
 
 if X_train.ndim == 2:
     X_train = X_train.reshape(-1, 46, 1)
@@ -201,7 +222,7 @@ print("X_val:", X_val.shape)
 print("y_train:", y_train.shape)
 print("y_val:", y_val.shape)
 
-# Verify shapes
+# Verify tensor shapes and sample alignment between X and y
 assert X_train.shape[1:] == (46, 1)
 assert X_val.shape[1:] == (46, 1)
 
@@ -211,7 +232,7 @@ assert X_val.shape[0] == y_val.shape[0]
 print("\nLSTM input data verified successfully!")
 
 # %%
-# Verify sample weights
+# Re-verify sample weights alignment and numerical validity
 
 print("Sample weights information:")
 print("Shape:", sample_weights.shape)
@@ -226,12 +247,12 @@ assert np.all(sample_weights > 0)
 print("\nSample weights verified successfully!")
 
 # %%
-# TensorFlow Dataset configuration
+# Build tf.data pipelines for shuffled, batched, prefetched training and evaluation
 
 BATCH_SIZE = 256
 AUTOTUNE = tf.data.AUTOTUNE
 
-# Training dataset
+# Training dataset includes sample weights for class-imbalance mitigation
 train_dataset = tf.data.Dataset.from_tensor_slices(
     (X_train, y_train, sample_weights)
 )
@@ -247,7 +268,7 @@ train_dataset = (
     .prefetch(AUTOTUNE)
 )
 
-# Validation dataset
+# Validation dataset does not use sample weights
 val_dataset = tf.data.Dataset.from_tensor_slices(
     (X_val, y_val)
 )
@@ -264,7 +285,7 @@ print("Training batches:", tf.data.experimental.cardinality(train_dataset).numpy
 print("Validation batches:", tf.data.experimental.cardinality(val_dataset).numpy())
 
 # %%
-# Build LSTM model
+# Define and compile the stacked LSTM classifier
 
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import (
@@ -277,6 +298,7 @@ from tensorflow.keras.layers import (
 model = Sequential([
     Input(shape=(46, 1)),
 
+    # First recurrent layer returns full sequence for stacking
     LSTM(
         64,
         return_sequences=True,
@@ -285,6 +307,7 @@ model = Sequential([
 
     Dropout(0.25),
 
+    # Second recurrent layer summarizes sequence into a fixed vector
     LSTM(
         32,
         name="lstm_2"
@@ -292,6 +315,7 @@ model = Sequential([
 
     Dropout(0.30),
 
+    # Dense classification head with ReLU activation
     Dense(
         64,
         activation="relu",
@@ -300,6 +324,7 @@ model = Sequential([
 
     Dropout(0.25),
 
+    # Softmax output layer over all 34 CICIoT23 classes
     Dense(
         n_classes,
         activation="softmax",
@@ -307,6 +332,7 @@ model = Sequential([
     )
 ])
 
+# Compile with Adam optimizer and integer-target cross-entropy loss
 model.compile(
     optimizer=tf.keras.optimizers.Adam(
         learning_rate=0.001
@@ -318,7 +344,7 @@ model.compile(
 model.summary()
 
 # %%
-# Test model output
+# Smoke-test forward pass to confirm output shape and probability normalization
 
 sample_input = X_train[:4]
 
@@ -343,7 +369,7 @@ assert np.allclose(
 print("\nModel architecture verified successfully!")
 
 # %%
-# Training callbacks
+# Configure training callbacks for checkpointing, early stopping, and LR scheduling
 
 from tensorflow.keras.callbacks import (
     ModelCheckpoint,
@@ -364,6 +390,7 @@ FINAL_MODEL_PATH = LSTM_MODEL_DIR / "best_lstm_model.keras"
 
 callbacks = [
 
+    # Save weights only when validation loss improves
     ModelCheckpoint(
         filepath=str(CHECKPOINT_PATH),
         monitor="val_loss",
@@ -372,6 +399,7 @@ callbacks = [
         verbose=1
     ),
 
+    # Stop training early if validation loss stagnates and restore best weights
     EarlyStopping(
         monitor="val_loss",
         patience=8,
@@ -379,6 +407,7 @@ callbacks = [
         verbose=1
     ),
 
+    # Halve learning rate when validation loss plateaus
     ReduceLROnPlateau(
         monitor="val_loss",
         factor=0.5,
@@ -391,7 +420,7 @@ callbacks = [
 print("Callbacks configured successfully!")
 
 # %%
-# Train LSTM model
+# Train the LSTM model
 
 EPOCHS = 50
 
@@ -406,7 +435,7 @@ history = model.fit(
 print("\nLSTM training completed successfully!")
 
 # %%
-# Load the best checkpoint
+# Reload the best saved checkpoint and export it as the final model artifact
 
 if not CHECKPOINT_PATH.exists():
     raise FileNotFoundError(
@@ -424,7 +453,7 @@ print("Best LSTM model loaded and saved successfully!")
 print("Model path:", FINAL_MODEL_PATH.resolve())
 
 # %%
-# Save training history
+# Export epoch-by-epoch training history and print headline metrics
 
 history_df = pd.DataFrame(history.history)
 
@@ -447,13 +476,13 @@ print("Best validation loss:",
       history_df["val_loss"].min())
 
 # %%
-# Plot training and validation curves
+# Plot and save training/validation accuracy and loss curves
 
 import matplotlib.pyplot as plt
 
 fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
-# Accuracy
+# Accuracy curve
 axes[0].plot(
     history.history["sparse_categorical_accuracy"],
     label="Training Accuracy"
@@ -470,7 +499,7 @@ axes[0].set_ylabel("Accuracy")
 axes[0].legend()
 axes[0].grid(True, alpha=0.3)
 
-# Loss
+# Loss curve
 axes[1].plot(
     history.history["loss"],
     label="Training Loss"
@@ -502,7 +531,7 @@ plt.show()
 print("Training curves saved:", plot_path)
 
 # %%
-# Evaluation metrics
+# Import scikit-learn metric functions for validation and test evaluation
 
 from sklearn.metrics import (
     accuracy_score,
@@ -516,7 +545,7 @@ from sklearn.metrics import (
 print("Evaluation metrics imported successfully!")
 
 # %%
-# Predict validation dataset
+# Run inference on the validation dataset (dropping labels from tuples)
 
 X_val_dataset = val_dataset.map(
     lambda features, labels: features
@@ -527,6 +556,7 @@ y_val_pred_prob = model.predict(
     verbose=1
 )
 
+# Convert class probabilities to predicted class indices
 y_val_pred = np.argmax(
     y_val_pred_prob,
     axis=1
@@ -538,7 +568,7 @@ print("Predictions shape:", y_val_pred.shape)
 assert len(y_val_pred) == len(y_val)
 
 # %%
-# Calculate validation metrics
+# Compute overall, macro-averaged, and weighted validation metrics
 
 validation_metrics = {
     "accuracy": accuracy_score(y_val, y_val_pred),
@@ -587,7 +617,7 @@ for metric, value in validation_metrics.items():
     print(f"{metric:25s}: {value:.6f}")
 
 # %%
-# Generate validation classification report
+# Generate and save the per-class validation classification report
 
 val_report = classification_report(
     y_val,
@@ -612,7 +642,7 @@ print(val_report_path)
 display(val_report_df.head(10))
 
 # %%
-# Generate normalized validation confusion matrix
+# Compute, row-normalize, plot, and save the validation confusion matrix
 
 val_cm = confusion_matrix(
     y_val,
@@ -620,6 +650,7 @@ val_cm = confusion_matrix(
     labels=np.arange(n_classes)
 )
 
+# Normalize each row by its true class total (safely handling zero-sum rows)
 val_cm_normalized = np.divide(
     val_cm.astype(np.float64),
     val_cm.sum(axis=1, keepdims=True),
@@ -658,7 +689,7 @@ plt.show()
 print("Validation confusion matrix saved:", val_cm_path)
 
 # %%
-# Verify test dataset
+# Verify that the preprocessed test CSV exists before chunked inference
 
 from pathlib import Path
 
@@ -674,7 +705,7 @@ print("Test dataset found successfully!")
 print("Path:", TEST_PROCESSED_PATH.resolve())
 
 # %%
-# Chunk-based prediction on test dataset
+# Stream test_processed.csv in chunks to run memory-safe LSTM inference
 
 CHUNK_SIZE = 100_000
 
@@ -690,20 +721,20 @@ total_chunks = 0
 
 for chunk in test_chunks:
 
-    # Extract features
+    # Extract scaled input features
     X_chunk = chunk[feature_columns].to_numpy(
         dtype=np.float32
     )
 
-    # Extract already encoded labels
+    # Extract already encoded ground-truth labels
     y_chunk = chunk["label"].to_numpy(
         dtype=np.int32
     )
 
-    # Reshape for LSTM
+    # Reshape chunk for LSTM input
     X_chunk = X_chunk.reshape(-1, 46, 1)
 
-    # Predict
+    # Predict class probabilities and take argmax
     predictions = model.predict(
         X_chunk,
         batch_size=BATCH_SIZE,
@@ -715,7 +746,7 @@ for chunk in test_chunks:
         axis=1
     )
 
-    # Store results
+    # Accumulate chunk ground truth and predictions
     y_test_all.append(y_chunk)
     y_test_pred_all.append(y_pred_chunk)
 
@@ -726,7 +757,7 @@ for chunk in test_chunks:
         f"- Samples: {len(y_chunk):,}"
     )
 
-# Concatenate all predictions
+# Concatenate all chunks into full test arrays
 y_test = np.concatenate(y_test_all)
 y_test_pred = np.concatenate(y_test_pred_all)
 
@@ -738,7 +769,7 @@ print("Predictions:", len(y_test_pred))
 assert len(y_test) == len(y_test_pred)
 
 # %%
-# Calculate test metrics
+# Compute overall, macro-averaged, and weighted test metrics
 
 test_metrics = {
     "accuracy": accuracy_score(y_test, y_test_pred),
@@ -787,7 +818,7 @@ for metric, value in test_metrics.items():
     print(f"{metric:25s}: {value:.6f}")
 
 # %%
-# Generate test classification report
+# Generate and save the per-class test classification report
 
 test_report = classification_report(
     y_test,
@@ -812,7 +843,7 @@ print(test_report_path)
 display(test_report_df.head(10))
 
 # %%
-# Generate normalized test confusion matrix
+# Compute, row-normalize, plot, and save the test confusion matrix
 
 test_cm = confusion_matrix(
     y_test,
@@ -820,6 +851,7 @@ test_cm = confusion_matrix(
     labels=np.arange(n_classes)
 )
 
+# Normalize each row by its true class total (safely handling zero-sum rows)
 test_cm_normalized = np.divide(
     test_cm.astype(np.float64),
     test_cm.sum(axis=1, keepdims=True),
@@ -858,7 +890,7 @@ plt.show()
 print("Test confusion matrix saved:", test_cm_path)
 
 # %%
-# Save LSTM experiment summary
+# Serialize experiment configuration, metrics, and methodological notes to JSON
 
 experiment_summary = {
     "model_name": "LSTM",
@@ -916,7 +948,7 @@ print("Experiment summary saved successfully!")
 print(summary_path)
 
 # %%
-# Verify all LSTM output files
+# Verify that all expected LSTM output artifacts were created
 
 expected_files = [
     FINAL_MODEL_PATH,
@@ -949,5 +981,3 @@ for file_path in expected_files:
 assert all_files_exist, "Some LSTM output files are missing!"
 
 print("\nAll LSTM output files verified successfully!")
-
-
