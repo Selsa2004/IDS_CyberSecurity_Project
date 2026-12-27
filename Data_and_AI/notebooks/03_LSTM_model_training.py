@@ -6,13 +6,13 @@
 #         callbacks, optimiseur) et afficher les versions pour traçabilité.
 # ============================================================
 
-import os
-import json
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
-import joblib
+import os                        # Gestion des chemins de fichiers et vérification des artefacts
+import json                      # Lecture/écriture des manifestes et métriques au format JSON
+import numpy as np                 # Calcul numérique, tenseurs et opérations vectorisées (argmax)
+import pandas as pd                # Chargement et manipulation des jeux de données CSV
+import matplotlib.pyplot as plt  # Création et exportation des courbes d'apprentissage (PNG)
+import seaborn as sns             # Visualisation statistique (heatmap de la matrice de confusion)
+import joblib                    # Chargement des objets sérialisés (feature_columns.pkl, encoder.pkl)
 
 # --- Framework de deep learning ---
 # tensorflow : moteur d'exécution (backend)
@@ -32,7 +32,7 @@ from sklearn.metrics import (
 )
 
 # --- Constructions du modèle LSTM avec l'API Sequential de Keras ---
-from keras.models import Sequential
+from keras.models import Sequential  # Empilement linéaire des couches du réseau
 
 # --- Couches spécifiques au LSTM ---
 # LSTM               : cellule récurrente à mémoire longue/courte durée
@@ -50,7 +50,7 @@ from keras.layers import (
 from keras.utils import to_categorical
 
 # --- Callbacks de contrôle de l'entraînement ---
-# ModelCheckpoint   : sauvegarde le meilleur modèle selon val_accuracy
+# ModelCheckpoint   : sauvegarde le meilleur modèle selon la métrique suivie
 # EarlyStopping     : arrête l'entraînement si val_loss stagne
 # ReduceLROnPlateau : réduit le taux d'apprentissage si val_loss stagne
 from keras.callbacks import (
@@ -65,7 +65,7 @@ from keras.optimizers import Adam
 # Objectif : reproductibilité — la version influence parfois le comportement
 # de certaines couches ou le format de sauvegarde .keras.
 print("TensorFlow:", tf.__version__)
-print("Keras:", tf.keras.__version__)
+print("Keras:", keras.__version__)  # Plus sûr que tf.keras.__version__ avec Keras 3.x
 
 # %%
 # ============================================================
@@ -78,28 +78,28 @@ print("Keras:", tf.keras.__version__)
 # --- 1. Lecture des trois ensembles prétraités ---
 # Ces fichiers ont été générés par 01_data_preprocessing.ipynb :
 #   - train_processed.csv      : version après SMOTE (≈170 000 lignes)
-#   - validation_processed.csv : version sans SMOTE
-#   - test_processed.csv       : version sans SMOTE (≈26 242 lignes)
+#   - validation_processed.csv : version sans SMOTE (évaluation sans fuite de synthèse)
+#   - test_processed.csv       : version sans SMOTE (≈26 242 lignes, test final)
 X_train_df = pd.read_csv("../data/processed_data/train_processed.csv")
 X_val_df   = pd.read_csv("../data/processed_data/validation_processed.csv")
 X_test_df  = pd.read_csv("../data/processed_data/test_processed.csv")
 
 # --- 2. Rechargement du contrat d'entrée ---
 # feature_cols : ordre exact des 46 colonnes attendues par le modèle
-# encoder      : correspondance indice ↔ nom des 34 classes
+# encoder      : correspondance indice ↔ nom des 34 classes (LabelEncoder / classes_)
 feature_cols = joblib.load("../saved_models/feature_columns.pkl")
 encoder      = joblib.load("../saved_models/encoder.pkl")
 
 # --- 3. Extraction des matrices X (features) et vecteurs y (labels) ---
 # [feature_cols] garantit que les colonnes sont disposées dans le MÊME
 # ordre que lors de l'entraînement (contrat d'entrée).
-# astype('float32') : format léger et natif pour TensorFlow.
+# astype('float32') : format léger et natif pour TensorFlow (réduit la RAM).
 X_train = X_train_df[feature_cols].values.astype('float32')
-y_train = X_train_df['label'].values
+y_train = X_train_df['label'].values                         # Étiquettes entières d'entraînement (0..33)
 X_val   = X_val_df[feature_cols].values.astype('float32')
-y_val   = X_val_df['label'].values
+y_val   = X_val_df['label'].values                           # Étiquettes entières de validation
 X_test  = X_test_df[feature_cols].values.astype('float32')
-y_test  = X_test_df['label'].values
+y_test  = X_test_df['label'].values                          # Étiquettes entières de test
 
 # --- 4. Nombre de classes ---
 # num_classes = 34 → nécessaire pour la couche de sortie Dense(34, softmax)
@@ -112,16 +112,16 @@ num_classes = len(encoder.classes_)
 # Rappel : cette séquence est une "feature-sequence" (ordre des colonnes),
 # pas une séquence temporelle réelle — l'expérience d'ablation du rapport
 # le démontre expérimentalement.
-X_train_lstm = X_train.reshape((X_train.shape[0], X_train.shape[1], 1))
-X_val_lstm   = X_val.reshape((X_val.shape[0], X_val.shape[1], 1))
-X_test_lstm  = X_test.reshape((X_test.shape[0], X_test.shape[1], 1))
+X_train_lstm = X_train.reshape((X_train.shape[0], X_train.shape[1], 1))  # (N_train, 46, 1)
+X_val_lstm   = X_val.reshape((X_val.shape[0], X_val.shape[1], 1))        # (N_val, 46, 1)
+X_test_lstm  = X_test.reshape((X_test.shape[0], X_test.shape[1], 1))      # (N_test, 46, 1)
 
 # --- 6. One-Hot Encoding des étiquettes ---
 # La perte categorical_crossentropy attend des vecteurs de probabilité
 # de taille num_classes. Ex. : label 5 → [0,0,0,0,0,1,0,…,0] (34 cases).
-y_train_cat = to_categorical(y_train, num_classes=num_classes)
-y_val_cat   = to_categorical(y_val,   num_classes=num_classes)
-y_test_cat  = to_categorical(y_test,  num_classes=num_classes)
+y_train_cat = to_categorical(y_train, num_classes=num_classes)  # Cibles one-hot train
+y_val_cat   = to_categorical(y_val,   num_classes=num_classes)  # Cibles one-hot validation
+y_test_cat  = to_categorical(y_test,  num_classes=num_classes)  # Cibles one-hot test
 
 # --- 7. Vérification des formes finales ---
 # Attendu : X_train_lstm = (170000, 46, 1) et num_classes = 34
@@ -140,7 +140,7 @@ model_lstm = Sequential([
     # Forme attendue : (46, 1) → 46 timesteps, 1 canal.
     # Rappel : ces 46 timesteps correspondent aux 46 caractéristiques
     # traitées comme une séquence (feature-sequence).
-    Input(shape=(X_train.shape[1], 1)),
+    Input(shape=(X_train.shape[1], 1)),  # (batch, 46, 1) sans inclure la taille de lot
 
     # --- 2. Premier bloc LSTM ---
     # LSTM(64, return_sequences=True) :
@@ -151,9 +151,9 @@ model_lstm = Sequential([
     #   l'apprentissage et accélérer la convergence.
     # Dropout(0.3) : désactive 30 % des neurones à chaque pas pour
     #   éviter le surapprentissage (le modèle n'apprend pas par cœur).
-    LSTM(64, return_sequences=True),
-    BatchNormalization(),
-    Dropout(0.3),
+    LSTM(64, return_sequences=True),  # Sortie : (batch, 46, 64)
+    BatchNormalization(),             # Normalise les activations par mini-lot
+    Dropout(0.3),                     # Régularisation : éteint 30 % des unités à l'entraînement
 
     # --- 3. Deuxième bloc LSTM ---
     # LSTM(64, return_sequences=False) :
@@ -161,17 +161,17 @@ model_lstm = Sequential([
     #   - return_sequences=False : ne renvoie QUE la dernière sortie
     #     (un vecteur de taille 64), car la couche suivante est Dense
     #     et attend un vecteur 2D, pas une séquence.
-    LSTM(64, return_sequences=False),
-    BatchNormalization(),
-    Dropout(0.3),
+    LSTM(64, return_sequences=False), # Sortie : (batch, 64)
+    BatchNormalization(),             # Stabilise l'échelle du vecteur de contexte final
+    Dropout(0.3),                     # Réduit le surapprentissage avant la couche dense
 
     # --- 4. Classifieur dense ---
     # Dense(128, relu) + Dropout(0.3) : couche dense intermédiaire
     #   pour combiner les caractéristiques apprises par les LSTM.
     # Dense(num_classes, softmax) : sortie de probabilité sur 34 classes.
-    Dense(128, activation='relu'),
-    Dropout(0.3),
-    Dense(num_classes, activation='softmax')
+    Dense(128, activation='relu'),          # Combinaison non linéaire (max(0, x))
+    Dropout(0.3),                          # Régularisation supplémentaire sur le classifieur
+    Dense(num_classes, activation='softmax') # Probabilités normalisées sur 34 classes (somme = 1)
 ])
 
 # --- 5. Compilation du modèle ---
@@ -179,9 +179,9 @@ model_lstm = Sequential([
 # categorical_crossentropy : perte adaptée aux étiquettes one-hot (34 classes).
 # metrics=['accuracy'] : on suit l'exactitude pendant l'entraînement.
 model_lstm.compile(
-    optimizer=Adam(learning_rate=0.001),
-    loss='categorical_crossentropy',
-    metrics=['accuracy']
+    optimizer=Adam(learning_rate=0.001),  # Optimiseur adaptatif à pas initial 1e-3
+    loss='categorical_crossentropy',      # Entropie croisée multiclasse sur vecteurs one-hot
+    metrics=['accuracy']                  # Suivi de l'exactitude à chaque époque
 )
 
 # --- 6. Résumé de l'architecture ---
@@ -208,11 +208,13 @@ callbacks_lstm = [
     # save_best_only=True : on ne conserve que le meilleur modèle.
     # verbose=1 : affiche un message à chaque sauvegarde.
     # Le fichier .keras contient architecture + poids + état d'optimiseur.
+    # Note méthodologique : aligner monitor='val_loss' avec EarlyStopping
+    # évite d'enregistrer un checkpoint sur val_accuracy différent des poids restaurés.
     ModelCheckpoint(
         "../saved_models/best_lstm_model.keras",
-        monitor='val_accuracy',
-        save_best_only=True,
-        verbose=1
+        monitor='val_accuracy',               # Critère de sélection du checkpoint sur disque
+        save_best_only=True,                  # N'écrase le fichier que si le score s'améliore
+        verbose=1                             # Journalise chaque nouvelle sauvegarde
     ),
 
     # --- 1.2 EarlyStopping : arrêt anticipé ---
@@ -221,9 +223,9 @@ callbacks_lstm = [
     # (restore_best_weights=True). Objectif : éviter le surapprentissage
     # et économiser du temps de calcul (surtout sur CPU, ~1,5 min/époque).
     EarlyStopping(
-        monitor='val_loss',
-        patience=5,
-        restore_best_weights=True
+        monitor='val_loss',                   # Surveille la perte de validation (moins sensible aux seuils)
+        patience=5,                           # Tolérance de 5 époques sans amélioration
+        restore_best_weights=True             # Recharge en mémoire les poids de la meilleure époque
     ),
 
     # --- 1.3 ReduceLROnPlateau : réduction du taux d'apprentissage ---
@@ -231,10 +233,10 @@ callbacks_lstm = [
     # multiplié par 0,5 (factor=0.5), jusqu'à un minimum de 10^-6 (min_lr).
     # Objectif : raffiner la convergence en fin d'entraînement.
     ReduceLROnPlateau(
-        monitor='val_loss',
-        factor=0.5,
-        patience=2,
-        min_lr=1e-6
+        monitor='val_loss',                   # Détecte le plateau de convergence sur la validation
+        factor=0.5,                           # Divise le learning rate par 2 à chaque palier
+        patience=2,                           # Attend 2 époques consécutives sans baisse de val_loss
+        min_lr=1e-6                           # Plancher pour éviter un pas d'apprentissage nul
     )
 ]
 
@@ -248,12 +250,12 @@ callbacks_lstm = [
 # callbacks=callbacks_lstm   : applique les trois callbacks définis ci-dessus
 # verbose=1                  : affiche une barre de progression et les métriques par époque
 history_lstm = model_lstm.fit(
-    X_train_lstm, y_train_cat,
-    validation_data=(X_val_lstm, y_val_cat),
-    epochs=20,
-    batch_size=256,
-    callbacks=callbacks_lstm,
-    verbose=1
+    X_train_lstm, y_train_cat,                # Entrées séquentielles et cibles one-hot (SMOTE)
+    validation_data=(X_val_lstm, y_val_cat),  # Évaluation hors-SMOTE à la fin de chaque époque
+    epochs=20,                                # Budget maximal d'époques
+    batch_size=256,                           # Taille des mini-lots pour la descente de gradient
+    callbacks=callbacks_lstm,                 # Chaîne de contrôle (checkpoint, arrêt, LR)
+    verbose=1                                 # Affichage détaillé de la progression
 )
 
 # %%
@@ -268,6 +270,8 @@ history_lstm = model_lstm.fit(
 # model_lstm.predict() renvoie un tableau (N_test, 34) de probabilités
 # (grâce à la couche finale Dense(34, softmax)).
 # X_test_lstm : tenseur (26242, 46, 1) — jamais utilisé à l'entraînement.
+# Note : si vous souhaitez évaluer strictement le checkpoint disque,
+# rechargez ../saved_models/best_lstm_model.keras avant predict().
 y_pred_prob_lstm = model_lstm.predict(X_test_lstm)
 
 # --- 2. Conversion des probabilités en indices de classe prédits ---
@@ -279,13 +283,13 @@ y_pred_lstm = np.argmax(y_pred_prob_lstm, axis=1)
 # average='weighted' : chaque classe est pondérée par son nombre d'exemples
 # dans y_test, reflétant l'importance réelle des classes fréquentes vs rares.
 # zero_division=0 : évite les avertissements si une classe n'est jamais prédite.
-acc_l  = accuracy_score(y_test, y_pred_lstm)
-prec_l = precision_score(y_test, y_pred_lstm, average='weighted', zero_division=0)
-rec_l  = recall_score(y_test, y_pred_lstm, average='weighted', zero_division=0)
-f1_l   = f1_score(y_test, y_pred_lstm, average='weighted', zero_division=0)
+acc_l  = accuracy_score(y_test, y_pred_lstm)                                      # Exactitude globale (TP+TN)/N
+prec_l = precision_score(y_test, y_pred_lstm, average='weighted', zero_division=0) # Précision pondérée par le support
+rec_l  = recall_score(y_test, y_pred_lstm, average='weighted', zero_division=0)    # Rappel (sensibilité) pondéré
+f1_l   = f1_score(y_test, y_pred_lstm, average='weighted', zero_division=0)        # Moyenne harmonique pondérée
 
 # --- 4. Affichage des quatre métriques globales ---
-print(f"Accuracy              : {acc_l:.4f}")
+print(f"Accuracy              : {acc_l:.4f}") # Formatage à 4 décimales pour lecture rapide
 print(f"Precision (weighted)  : {prec_l:.4f}")
 print(f"Recall (weighted)     : {rec_l:.4f}")
 print(f"F1-Score (weighted)   : {f1_l:.4f}")
@@ -298,8 +302,8 @@ print(f"F1-Score (weighted)   : {f1_l:.4f}")
 print("\nRapport de classification:\n")
 print(classification_report(
     y_test, y_pred_lstm,
-    target_names=encoder.classes_,
-    zero_division=0
+    target_names=encoder.classes_, # Alignement strict des indices 0..33 avec les libellés CICIoT23
+    zero_division=0                # Retourne 0.0 si une classe n'a aucune prédiction positive
 ))
 
 # %%
@@ -319,30 +323,30 @@ plt.figure(figsize=(12, 4))
 # subplot(1, 2, 1) : grille de 1 ligne, 2 colonnes → position 1 (gauche).
 plt.subplot(1, 2, 1)
 # Courbes Train vs Validation de l'accuracy (récupérées depuis history_lstm)
-plt.plot(history_lstm.history['accuracy'], label='Train')
-plt.plot(history_lstm.history['val_accuracy'], label='Validation')
+plt.plot(history_lstm.history['accuracy'], label='Train')          # Exactitude sur les lots d'entraînement (SMOTE)
+plt.plot(history_lstm.history['val_accuracy'], label='Validation')  # Exactitude sur la validation (sans SMOTE)
 plt.title('LSTM Accuracy')
-plt.xlabel('Epoch')
-plt.ylabel('Accuracy')
-plt.legend()
+plt.xlabel('Epoch')       # Indice d'époque (0-indexé dans l'historique Keras)
+plt.ylabel('Accuracy')    # Proportion de prédictions correctes
+plt.legend()              # Affiche la légende Train / Validation
 
 # --- 3. Second sous-graphique : Loss ---
 # subplot(1, 2, 2) : position 2 (droite).
 plt.subplot(1, 2, 2)
-plt.plot(history_lstm.history['loss'], label='Train')
-plt.plot(history_lstm.history['val_loss'], label='Validation')
+plt.plot(history_lstm.history['loss'], label='Train')              # Perte categorical_crossentropy d'entraînement
+plt.plot(history_lstm.history['val_loss'], label='Validation')      # Perte de validation (critère d'EarlyStopping)
 plt.title('LSTM Loss')
-plt.xlabel('Epoch')
-plt.ylabel('Loss')
-plt.legend()
+plt.xlabel('Epoch')       # Indice d'époque
+plt.ylabel('Loss')        # Valeur de la fonction de coût
+plt.legend()              # Affiche la légende Train / Validation
 
 # --- 4. Mise en page et sauvegarde ---
 # tight_layout : ajuste les marges pour éviter les chevauchements.
 # savefig(..., dpi=150) : enregistre l'image haute résolution pour le rapport LaTeX.
 # show() : affiche la figure dans le notebook.
-plt.tight_layout()
-plt.savefig("../saved_models/lstm_training_curves.png", dpi=150)
-plt.show()
+plt.tight_layout()                                              # Évite le recouvrement des titres et axes
+plt.savefig("../saved_models/lstm_training_curves.png", dpi=150) # Export PNG avant plt.show() (évite une image vide)
+plt.show()                                                      # Rendu inline de la figure
 
 # %%
 # ============================================================
@@ -364,7 +368,7 @@ import json
 #   - ligne i    : classe réelle i
 #   - colonne j  : classe prédite j
 # Diagonale = classifications correctes ; hors diagonale = confusions.
-cm_l = confusion_matrix(y_test, y_pred_lstm)
+cm_l = confusion_matrix(y_test, y_pred_lstm)  # Matrice brute (effectifs absolus par paire vrai/prédit)
 
 # --- 3. Tracé de la heatmap ---
 # figsize=(16, 14) : grande figure pour rendre les 34 × 34 cellules lisibles.
@@ -374,39 +378,39 @@ cm_l = confusion_matrix(y_test, y_pred_lstm)
 plt.figure(figsize=(16, 14))
 sns.heatmap(
     cm_l, annot=False, cmap='Blues',
-    xticklabels=encoder.classes_,
-    yticklabels=encoder.classes_
+    xticklabels=encoder.classes_,              # Noms des 34 classes sur l'axe des prédictions
+    yticklabels=encoder.classes_               # Noms des 34 classes sur l'axe des vérités
 )
 plt.title("Matrice de confusion LSTM (34 classes)")
-plt.xlabel("Prédictions")
-plt.ylabel("Vérités")
-plt.xticks(rotation=90)
-plt.yticks(rotation=0)
-plt.tight_layout()
-plt.savefig("../saved_models/lstm_confusion_matrix.png", dpi=150)
-plt.show()
+plt.xlabel("Prédictions")                    # Classe prédite par le modèle
+plt.ylabel("Vérités")                        # Classe réelle du jeu de test
+plt.xticks(rotation=90)                      # Rotation verticale pour éviter le chevauchement des noms
+plt.yticks(rotation=0)                       # Conservation des étiquettes horizontales sur Y
+plt.tight_layout()                           # Ajustement automatique des marges
+plt.savefig("../saved_models/lstm_confusion_matrix.png", dpi=150)  # Export PNG haute résolution
+plt.show()                                   # Affichage inline dans le notebook
 
 # --- 4. Construction du dictionnaire de métriques ---
 # float(...) convertit les scalaires numpy en float Python natif,
 # ce qui garantit la sérialisation JSON sans erreur de type.
 metrics_lstm = {
-    "model": "LSTM",
-    "accuracy": float(acc_l),
-    "precision": float(prec_l),
-    "recall": float(rec_l),
-    "f1_score": float(f1_l)
+    "model": "LSTM",          # Identifiant du modèle pour le script de comparaison
+    "accuracy": float(acc_l), # Exactitude globale sur l'ensemble de test
+    "precision": float(prec_l), # Précision pondérée par le support
+    "recall": float(rec_l),   # Rappel pondéré par le support
+    "f1_score": float(f1_l)   # F1-score pondéré par le support
 }
 
 # --- 5. Sauvegarde des métriques au format JSON ---
 # indent=4 : fichier lisible (utile pour le rapport et le débogage).
 # lstm_metrics.json sera relu par 04_model_comparison.ipynb.
 with open("../saved_models/lstm_metrics.json", "w") as f:
-    json.dump(metrics_lstm, f, indent=4)
+    json.dump(metrics_lstm, f, indent=4)      # Écriture formatée sur disque
 
 # --- 6. Confirmation visuelle ---
 # On affiche le contenu exact du fichier sauvegardé pour vérification.
 print("LSTM sauvegardé avec succès :")
-print(json.dumps(metrics_lstm, indent=4))
+print(json.dumps(metrics_lstm, indent=4))  # Réaffichage JSON pour contrôle rapide
 
 # %%
 # ============================================================
@@ -427,49 +431,49 @@ import json
 #   - ligne i    : classe réelle i
 #   - colonne j  : classe prédite j
 # Diagonale = classifications correctes ; hors diagonale = confusions.
-cm_l = confusion_matrix(y_test, y_pred_lstm)
+cm_l = confusion_matrix(y_test, y_pred_lstm)  # Effectifs bruts (non normalisés) pour chaque couple (vrai, prédit)
 
 # --- 3. Tracé de la heatmap ---
 # figsize=(16, 14) : grande figure pour rendre les 34 × 34 cellules lisibles.
 # annot=False : pas de chiffres dans les cases (34 classes = trop dense).
 # cmap='Blues' : palette monochrome ; diagonale sombre attendue.
 # xticklabels / yticklabels : noms réels des 34 classes (issus de l'encodeur).
-plt.figure(figsize=(16, 14))
+plt.figure(figsize=(16, 14))  # Cadre large adapté aux 34 libellés de classes CICIoT23
 sns.heatmap(
     cm_l, annot=False, cmap='Blues',
-    xticklabels=encoder.classes_,
-    yticklabels=encoder.classes_
+    xticklabels=encoder.classes_,              # Noms des classes sur l'axe des prédictions
+    yticklabels=encoder.classes_               # Noms des classes sur l'axe des vérités
 )
 plt.title("Matrice de confusion LSTM (34 classes)")
-plt.xlabel("Prédictions")
-plt.ylabel("Vérités")
-plt.xticks(rotation=90)
-plt.yticks(rotation=0)
-plt.tight_layout()
-plt.savefig("../saved_models/lstm_confusion_matrix.png", dpi=150)
-plt.show()
+plt.xlabel("Prédictions")                    # Classe prédite par argmax sur la sortie softmax
+plt.ylabel("Vérités")                        # Classe réelle issue de y_test
+plt.xticks(rotation=90)                      # Rotation à 90° pour éviter le chevauchement horizontal
+plt.yticks(rotation=0)                       # Étiquettes horizontales pour une lecture directe
+plt.tight_layout()                           # Recalcule les marges avant l'export
+plt.savefig("../saved_models/lstm_confusion_matrix.png", dpi=150)  # Enregistre l'image avant plt.show()
+plt.show()                                   # Affiche la figure dans le notebook
 
 # --- 4. Construction du dictionnaire de métriques ---
 # float(...) convertit les scalaires numpy (np.float64) en float Python
 # natif : sans cela, json.dump lèverait une erreur TypeError.
 metrics_lstm = {
-    "model": "LSTM",
-    "accuracy": float(acc_l),
-    "precision": float(prec_l),
-    "recall": float(rec_l),
-    "f1_score": float(f1_l)
+    "model": "LSTM",                     # Nom du modèle pour l'agrégation multi-modèles
+    "accuracy": float(acc_l),            # Exactitude globale sur l'ensemble de test
+    "precision": float(prec_l),          # Précision pondérée par le support de chaque classe
+    "recall": float(rec_l),              # Rappel pondéré par le support de chaque classe
+    "f1_score": float(f1_l)              # F1-score pondéré par le support
 }
 
 # --- 5. Sauvegarde des métriques au format JSON ---
 # indent=4 : fichier indenté et lisible (débogage, rapport, revue).
 # Ce fichier sera relu par 04_model_comparison.ipynb.
 with open("../saved_models/lstm_metrics.json", "w") as f:
-    json.dump(metrics_lstm, f, indent=4)
+    json.dump(metrics_lstm, f, indent=4)  # Écrit le JSON formaté (encodage par défaut du système)
 
 # --- 6. Confirmation visuelle ---
 # On affiche le contenu exact du fichier sauvegardé pour vérification.
 print("LSTM sauvegardé avec succès :")
-print(json.dumps(metrics_lstm, indent=4))
+print(json.dumps(metrics_lstm, indent=4))  # Réaffichage formaté pour contrôle immédiat
 
 # %%
 # ============================================================
@@ -480,7 +484,7 @@ print(json.dumps(metrics_lstm, indent=4))
 #        comparaison des trois modèles).
 # ============================================================
 
-import os
+import os  # Réimporté par sécurité pour permettre l'exécution isolée de la cellule
 
 # --- Liste des artefacts attendus pour le LSTM ---
 # best_lstm_model.keras      : modèle entraîné (meilleur val_accuracy)
@@ -489,10 +493,34 @@ import os
 #                              pour la comparaison finale
 # lstm_confusion_matrix.png  : matrice de confusion 34 × 34 (pour le rapport)
 # lstm_training_curves.png   : courbes accuracy/loss train vs validation
-for f in ["best_lstm_model.keras", "lstm_metrics.json", "lstm_confusion_matrix.png", "lstm_training_curves.png"]:
+expected_artifacts = [
+    "best_lstm_model.keras",
+    "lstm_metrics.json",
+    "lstm_confusion_matrix.png",
+    "lstm_training_curves.png",
+]
+
+missing_or_empty = []  # Accumule les fichiers absents ou de taille nulle
+
+for f in expected_artifacts:
     # Construction du chemin complet vers saved_models/<f>
     p = os.path.join("../saved_models", f)
-    # os.path.exists(p) → True si présent, False sinon
-    print(f, "->", "OK" if os.path.exists(p) else "MANQUANT")
+
+    # Vérifie à la fois l'existence du fichier et qu'il n'est pas vide (évite les exports tronqués)
+    exists = os.path.exists(p)
+    size_bytes = os.path.getsize(p) if exists else 0
+    is_valid = exists and size_bytes > 0
+
+    status = "OK" if is_valid else ("VIDE" if exists else "MANQUANT")
+    print(f"{f:28s} -> {status} ({size_bytes:,d} octets)")
+
+    if not is_valid:
+        missing_or_empty.append(f)
+
+# Lève une erreur explicite si un artefact critique manque avant l'étape comparative
+if missing_or_empty:
+    raise FileNotFoundError(
+        f"Artefacts LSTM invalides ou manquants dans ../saved_models : {', '.join(missing_or_empty)}"
+    )
 
 

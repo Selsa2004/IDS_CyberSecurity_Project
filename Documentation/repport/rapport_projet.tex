@@ -1,0 +1,1087 @@
+% =====================================================================
+% RAPPORT COMPLET — DÉTECTION D'INTRUSIONS DANS LES RÉSEAUX IoT
+% Projet CICIoT2023 — CNN, LSTM et Decision Tree
+% Compilation : XeLaTeX (deux passes)
+% =====================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{geometry}
+\geometry{top=2.4cm,bottom=2.4cm,left=2.6cm,right=2.4cm,headheight=15pt}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{booktabs,array,longtable,tabularx,multirow}
+\usepackage{float}
+\usepackage{caption,subcaption}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage{pdflscape}
+\usepackage{siunitx}
+\usepackage{titlesec}
+
+\definecolor{navy}{HTML}{12345A}
+\definecolor{blueaccent}{HTML}{1F6AA5}
+\definecolor{lightblue}{HTML}{EAF2F8}
+\definecolor{darkgray}{HTML}{333333}
+\definecolor{lightgray}{HTML}{F4F6F7}
+\hypersetup{colorlinks=true,linkcolor=navy,citecolor=navy,urlcolor=blueaccent,pdftitle={Détection d'intrusions dans les réseaux IoT},pdfauthor={Kebsa Selsabil, Houli Djenat, Kahli Chaima}}
+\graphicspath{{assets/}}
+\setstretch{1.22}
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{0.28em}
+\setlist[itemize]{leftmargin=1.25cm,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.25cm,itemsep=2pt,topsep=3pt}
+\captionsetup{font=small,labelfont=bf}
+\titleformat{\chapter}[display]{\bfseries\color{navy}}{\Large\chaptername\ \thechapter}{8pt}{\Huge}
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{blueaccent}}{\thesubsection}{0.7em}{}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Projet IA et cybersécurité — CICIoT2023}
+\fancyhead[R]{\small Master 1 — Sécurité informatique}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,backgroundcolor=\color{lightgray},rulecolor=\color{gray!40},numbers=left,numberstyle=\tiny\color{gray},showstringspaces=false,tabsize=4}
+\newcommand{\metric}[1]{\textbf{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\placeholder}[1]{\fbox{\parbox{0.92\linewidth}{\centering\vspace{0.25cm}\textit{#1}\vspace{0.25cm}}}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+% PAGE DE GARDE
+% ---------------------------------------------------------------------
+\begin{titlepage}
+\centering
+{\large\bfseries RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE\par}
+\vspace{0.2cm}
+{\small Ministère de l'Enseignement supérieur et de la Recherche scientifique\par}
+\vspace{0.8cm}
+{\Large\bfseries Université Mohammed Seddik Benyahia — Jijel\par}
+\vspace{0.15cm}
+{\large Faculté des Sciences Exactes et Informatique\par}
+{\large Département d'Informatique\par}
+\vspace{1.0cm}
+\rule{\linewidth}{1.2pt}\vspace{0.65cm}
+{\Huge\bfseries\color{navy} Détection d'intrusions\par}
+\vspace{0.15cm}
+{\Huge\bfseries\color{navy} dans les réseaux IoT\par}
+\vspace{0.45cm}
+{\Large par l'intelligence artificielle\par}
+\vspace{0.45cm}
+\begin{tikzpicture}
+\node[draw=navy,fill=lightblue,rounded corners=7pt,line width=1pt,inner sep=12pt,text width=0.88\linewidth,align=center] {
+\large Étude expérimentale sur CICIoT2023 : prétraitement reproductible,\par
+classification multiclasse par CNN 1D, LSTM et arbre de décision,\par
+évaluation détaillée et analyse comparative};
+\end{tikzpicture}
+\vspace{0.9cm}
+\rule{\linewidth}{0.6pt}\vspace{0.5cm}
+{\Large\bfseries Rapport de mini-projet\par}
+\vspace{0.25cm}
+{\large Niveau : \textbf{Master 1 — Sécurité informatique}\par}
+{\large Module : \textbf{Intelligence artificielle pour la cybersécurité}\par}
+\vspace{0.3cm}
+{\large Encadré par : \textbf{Dr. Ali LALOUCI}\par}
+\vspace{0.25cm}
+{\large Réalisé par :\par}
+\vspace{0.1cm}
+{\large\bfseries Kebsa Selsabil\par}
+{\large\bfseries Houli Djenat\par}
+{\large\bfseries Kahli Chaima\par}
+\vfill
+\rule{\linewidth}{0.6pt}\vspace{0.35cm}
+{\large Année universitaire : \textbf{2026–2027}\par}
+{\large Jijel, Algérie\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+Nous adressons nos remerciements à notre encadrant pour les orientations scientifiques et les remarques qui ont contribué à structurer ce travail. Nous remercions également les enseignants du département d'Informatique pour les connaissances acquises durant notre formation. Enfin, nous remercions les auteurs du jeu de données CICIoT2023 et la communauté scientifique qui met à disposition des ressources ouvertes permettant de conduire des expériences reproductibles en cybersécurité.
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+L'Internet des objets (IoT) relie des dispositifs hétérogènes capables de collecter et d'échanger des données. Cette connectivité étendue augmente cependant la surface d'attaque et rend nécessaire la surveillance du trafic réseau. Ce projet étudie la détection et la classification d'intrusions dans les réseaux IoT à partir de CICIoT2023. Le travail suit un protocole expérimental comprenant l'audit des données, la vérification des chevauchements entre les partitions, le nettoyage des recouvrements inter-ensembles, l'échantillonnage stratifié du train, l'encodage des étiquettes et la normalisation des caractéristiques.
+
+La tâche principale est une classification à 34 classes, comprenant le trafic légitime \code{BenignTraffic} et 33 types d'attaques. Les expériences finales utilisent 129\,864 exemples d'entraînement, 1\,164\,429 exemples de validation et 1\,176\,851 exemples de test, avec 46 caractéristiques numériques. Trois modèles sont comparés : un CNN 1D, un LSTM et un arbre de décision CART. Sur le test, l'arbre de décision obtient la meilleure exactitude (98,63\%) et le meilleur F1 macro (80,45\%). Le CNN obtient 79,52\% d'exactitude et 52,94\% de F1 macro, tandis que le LSTM obtient 75,89\% et 50,07\% respectivement.
+
+L'analyse ne se limite pas aux scores globaux : elle examine les matrices de confusion, les résultats par classe, l'importance des caractéristiques, les temps d'inférence et une évaluation binaire complémentaire obtenue en regroupant les prédictions en \emph{Benign} et \emph{Attack}. Une expérience de permutation des caractéristiques montre également la sensibilité du LSTM à l'ordre des colonnes. Les résultats indiquent que l'arbre de décision est le meilleur modèle dans le protocole étudié, tout en révélant des difficultés persistantes sur certaines classes rares. Le rapport discute les limites de généralisation, l'absence de séquences temporelles réelles et les conditions nécessaires à une éventuelle mise en production.
+
+\textbf{Mots-clés :} IoT, cybersécurité, IDS, CICIoT2023, apprentissage automatique, CNN, LSTM, arbre de décision, classification multiclasse.
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+The Internet of Things connects heterogeneous devices that collect and exchange data, but this connectivity also increases the attack surface. This project investigates intrusion detection and attack classification in IoT networks using CICIoT2023. The experimental pipeline includes dataset auditing, cross-split overlap checking, removal of overlapping records between partitions, stratified training-set sampling, label encoding and feature standardization. The task is a 34-class classification problem with 46 numerical features. Three classifiers are evaluated: a one-dimensional CNN, an LSTM network and a CART decision tree. On the independent test partition, the decision tree achieves the strongest overall results (98.63\% accuracy and 80.45\% macro-F1), followed by CNN (79.52\% accuracy) and LSTM (75.89\%). Per-class analysis shows that rare attack categories remain difficult despite strong aggregate scores. The report also studies binary post-hoc evaluation, feature importance, inference time and LSTM sensitivity to feature-order permutation. The findings support the decision tree as the strongest model under the current tabular-data protocol, while highlighting limitations that must be addressed before real-world deployment.
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter*{Liste des abréviations}
+\addcontentsline{toc}{chapter}{Liste des abréviations}
+\begin{longtable}{p{2.7cm}p{11.5cm}}
+\toprule
+\textbf{Abréviation} & \textbf{Signification}\\\midrule
+AI & Artificial Intelligence — Intelligence artificielle\\
+CART & Classification and Regression Trees\\
+CNN & Convolutional Neural Network\\
+DDoS & Distributed Denial of Service\\
+DoS & Denial of Service\\
+DL & Deep Learning — Apprentissage profond\\
+DT & Decision Tree — Arbre de décision\\
+FN & False Negative — Faux négatif\\
+FP & False Positive — Faux positif\\
+HIDS & Host-based Intrusion Detection System\\
+IDS & Intrusion Detection System\\
+IoT & Internet of Things — Internet des objets\\
+IPS & Intrusion Prevention System\\
+LSTM & Long Short-Term Memory\\
+ML & Machine Learning — Apprentissage automatique\\
+NIDS & Network-based Intrusion Detection System\\
+RFID & Radio-Frequency Identification\\
+TN & True Negative — Vrai négatif\\
+TP & True Positive — Vrai positif\\
+\bottomrule
+\end{longtable}
+
+\pagenumbering{arabic}
+
+% =====================================================================
+% INTRODUCTION
+% =====================================================================
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+
+\section*{Contexte et motivation}
+L'Internet des objets est devenu une composante importante des infrastructures numériques : capteurs industriels, caméras, dispositifs médicaux, systèmes domotiques, équipements de transport et passerelles intelligentes communiquent au moyen de réseaux souvent hétérogènes. Ces systèmes apportent des services utiles, mais leur diversité, leur distribution et leurs contraintes matérielles compliquent leur sécurisation. Un équipement vulnérable peut être compromis puis utilisé pour perturber un service, scanner d'autres équipements, exfiltrer des données ou participer à une attaque distribuée.
+
+La détection d'intrusions consiste à surveiller des événements ou des flux afin de repérer des comportements qui peuvent indiquer une violation de sécurité. Les méthodes fondées sur l'apprentissage automatique apprennent des régularités à partir d'exemples étiquetés. Elles peuvent réaliser une détection binaire (trafic légitime ou malveillant) ou une classification plus fine des familles d'attaques. Le choix du modèle doit tenir compte non seulement de l'exactitude globale, mais aussi de la capacité à reconnaître les classes minoritaires, du coût d'inférence et de l'interprétabilité.
+
+\section*{Problématique}
+La problématique principale est formulée ainsi : \emph{comment construire et évaluer un pipeline d'apprentissage capable d'identifier le trafic légitime et de distinguer plusieurs catégories d'attaques dans un environnement IoT, tout en contrôlant les biais liés au déséquilibre des classes et au chevauchement des données ?}
+
+Cette problématique conduit à plusieurs questions :
+\begin{enumerate}
+\item Pourquoi CICIoT2023 est-il pertinent pour une étude de détection d'intrusions IoT ?
+\item Comment préparer plusieurs millions de lignes sans saturer la mémoire et sans contaminer les ensembles de validation et de test ?
+\item Pourquoi comparer un CNN, un LSTM et un arbre de décision sur les mêmes 46 caractéristiques ?
+\item Quelles métriques permettent de juger correctement les performances sur des classes très déséquilibrées ?
+\item Pourquoi un modèle peut-il obtenir une forte exactitude tout en échouant sur certaines attaques rares ?
+\item Quel modèle offre le meilleur compromis entre performance, vitesse et interprétabilité dans les expériences réalisées ?
+\end{enumerate}
+
+\section*{Objectifs du travail}
+\begin{itemize}
+\item Présenter les fondements de l'IoT, des IDS et des principales familles d'attaques réseau.
+\item Comparer des jeux de données utilisés en recherche sur la détection d'intrusions.
+\item Auditer CICIoT2023 et documenter les partitions, les classes et les caractéristiques.
+\item Mettre en place un prétraitement reproductible et limiter le risque de fuite de données.
+\item Entraîner et évaluer CNN 1D, LSTM et arbre de décision sur une tâche à 34 classes.
+\item Comparer les résultats par métriques globales et par classe, puis interpréter les erreurs.
+\item Étudier le temps d'inférence, l'importance des caractéristiques et la sensibilité à l'ordre des colonnes.
+\item Présenter l'interface de démonstration et expliquer le parcours fonctionnel d'une analyse.
+\end{itemize}
+
+\section*{Démarche générale}
+Le projet suit une démarche expérimentale en cinq étapes : (1) compréhension du problème et de la littérature ; (2) audit et préparation des données ; (3) construction et entraînement des modèles ; (4) évaluation sur un test indépendant et comparaison ; (5) interprétation, limites et perspectives. Les résultats numériques du présent rapport sont repris des fichiers JSON, CSV et images placés dans le dossier \code{Data\_and\_AI/results/}. Les anciennes valeurs de la première version du rapport ne sont pas réutilisées.
+
+\section*{Organisation du rapport}
+Le premier chapitre présente le contexte théorique et les travaux connexes. Le deuxième décrit le jeu de données et le protocole de préparation. Le troisième détaille les trois modèles et leur entraînement. Le quatrième présente les métriques et les résultats expérimentaux. Le cinquième propose une discussion critique, décrit l'interface applicative et expose les limites. Les annexes regroupent les caractéristiques, les classes, les paramètres et les artefacts.
+
+% =====================================================================
+% CHAPITRE 1 — THEORIE
+% =====================================================================
+\chapter{Contexte théorique et travaux connexes}
+
+\section{Internet des objets (IoT)}
+\subsection{Définition}
+L'Internet des objets désigne un écosystème de dispositifs physiques munis de capteurs, d'actionneurs, de capacités de calcul et de moyens de communication. Ces objets collectent des mesures, échangent des informations avec des passerelles ou des plateformes et peuvent déclencher des actions. L'IoT n'est pas une technologie unique : il combine matériel embarqué, systèmes d'exploitation, protocoles de communication, logiciels de gestion, services cloud et applications métiers.
+
+\subsection{Architecture fonctionnelle}
+Une représentation pédagogique fréquente distingue trois couches. La couche de perception collecte les données physiques au moyen de capteurs, caméras ou lecteurs RFID. La couche réseau transporte les informations via Wi-Fi, Ethernet, Bluetooth, réseaux cellulaires ou réseaux basse consommation. La couche application transforme les données en services destinés aux utilisateurs. Les architectures réelles ajoutent souvent une couche de traitement en périphérie (edge), des passerelles et des plateformes cloud.
+
+\begin{table}[H]
+\centering
+\caption{Couches fonctionnelles d'une architecture IoT.}
+\begin{tabularx}{\linewidth}{p{2.6cm}XX}
+\toprule
+\textbf{Couche} & \textbf{Fonction} & \textbf{Exemples}\\\midrule
+Perception & Mesurer l'environnement et interagir avec lui. & Capteurs, caméras, RFID, actionneurs.\\
+Réseau & Acheminer les données entre objets, passerelles et plateformes. & Wi-Fi, Ethernet, Bluetooth, 4G/5G, LPWAN.\\
+Traitement / Edge & Filtrer, agréger ou analyser localement les données. & Passerelle IoT, mini-serveur, Raspberry Pi.\\
+Application & Fournir un service métier ou une interface utilisateur. & Santé connectée, industrie, maison intelligente.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Caractéristiques et contraintes}
+Les environnements IoT se caractérisent par l'hétérogénéité des matériels et protocoles, le grand nombre potentiel de dispositifs, la mobilité de certains équipements, des ressources de calcul et d'énergie parfois limitées, ainsi que la diversité des contextes d'utilisation. Ces contraintes rendent difficile l'application uniforme des mécanismes de sécurité traditionnels. Les mises à jour peuvent être irrégulières, les identifiants faibles ou réutilisés, et certains objets restent déployés pendant de longues périodes.
+
+\subsection{Menaces de sécurité}
+Les risques comprennent notamment :
+\begin{itemize}
+\item \textbf{Déni de service (DoS/DDoS)} : saturation d'une ressource ou d'un lien par un volume élevé de requêtes ou de paquets.
+\item \textbf{Reconnaissance (Recon)} : découverte d'hôtes, de ports, de services ou de vulnérabilités.
+\item \textbf{Usurpation (Spoofing)} : falsification d'une identité ou d'une information réseau.
+\item \textbf{Force brute} : essais répétés pour deviner un secret d'authentification.
+\item \textbf{Attaques Web} : injection, traversée ou manipulation d'entrées applicatives.
+\item \textbf{Botnets IoT} : compromission et coordination de plusieurs dispositifs pour mener des attaques.
+\end{itemize}
+
+\section{Systèmes de détection d'intrusions (IDS)}
+\subsection{Définition et rôle}
+Un IDS est un mécanisme logiciel ou matériel qui observe les événements d'un système ou le trafic d'un réseau afin d'identifier des activités suspectes et de produire des alertes. Il complète les mécanismes préventifs : un pare-feu contrôle les communications selon des règles, tandis qu'un IDS analyse les événements observés pour détecter des comportements anormaux ou connus. Un IDS n'empêche pas nécessairement l'attaque ; cette fonction relève davantage d'un système de prévention (IPS) lorsqu'il est configuré pour bloquer automatiquement le trafic.
+
+\subsection{Typologie}
+\begin{table}[H]
+\centering
+\caption{Principales catégories d'IDS.}
+\begin{tabularx}{\linewidth}{p{2.4cm}p{4.2cm}X}
+\toprule
+\textbf{Type} & \textbf{Zone observée} & \textbf{Exemple / intérêt}\\\midrule
+HIDS & Activité d'un hôte. & Journaux, fichiers, processus et appels système.\\
+NIDS & Trafic d'un segment réseau. & Flux, paquets et protocoles observés sur une passerelle.\\
+WIDS & Réseau sans fil. & Détection d'accès non autorisés ou d'anomalies Wi-Fi.\\
+IDS hybride & Plusieurs sources. & Corrélation des événements réseau et hôte.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Méthodes de détection}
+\textbf{La détection par signature} compare les événements à des motifs connus. Elle est efficace contre des attaques déjà décrites, mais détecte difficilement une variante inconnue. \textbf{La détection par anomalie} apprend ou définit un comportement de référence puis signale les écarts ; elle peut découvrir des comportements nouveaux, mais risque de produire des faux positifs. \textbf{La détection hybride} combine les deux stratégies. Les méthodes d'apprentissage automatique peuvent intervenir dans les approches par anomalie ou dans la classification supervisée de flux étiquetés.
+
+\subsection{Chaîne fonctionnelle d'un IDS basé sur l'apprentissage}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.55cm,>=Latex,every node/.style={font=\small},block/.style={draw=navy,rounded corners,fill=lightblue,align=center,minimum width=2.55cm,minimum height=0.9cm}]
+\node[block] (traffic) {Trafic réseau\\ou fichiers de flux};
+\node[block,right=of traffic] (features) {Extraction /\\sélection des attributs};
+\node[block,right=of features] (prep) {Prétraitement\\et normalisation};
+\node[block,right=of prep] (model) {Modèle\\de classification};
+\node[block,right=of model] (alert) {Classe prédite\\et alerte};
+\draw[->,thick] (traffic)--(features);
+\draw[->,thick] (features)--(prep);
+\draw[->,thick] (prep)--(model);
+\draw[->,thick] (model)--(alert);
+\end{tikzpicture}
+\caption{Chaîne générale d'un IDS supervisé fondé sur l'apprentissage.}
+\label{fig:ids_pipeline}
+\end{figure}
+
+\subsection{Métriques et contraintes opérationnelles}
+Un IDS doit limiter les faux négatifs, qui correspondent à des attaques non détectées, et les faux positifs, qui déclenchent des alertes injustifiées. Le coût d'une erreur dépend du contexte : une attaque critique manquée peut être plus grave qu'une alerte supplémentaire, mais un trop grand nombre de fausses alertes peut saturer les analystes. Les performances doivent donc être étudiées par classe et pas uniquement par exactitude globale. Le temps d'inférence, la mémoire, la consommation énergétique et la capacité d'explication sont également importants pour les équipements IoT.
+
+\section{Jeux de données pour la détection d'intrusions}
+\subsection{Pourquoi un jeu de données est-il déterminant ?}
+Un jeu de données détermine les scénarios d'attaque observés, les caractéristiques disponibles, les proportions de classes et le degré de réalisme de l'évaluation. Un jeu ancien ou artificiellement équilibré peut ne pas représenter les réseaux actuels. Les comparaisons entre publications doivent être prudentes lorsque les partitions, les caractéristiques, le prétraitement ou les métriques diffèrent.
+
+\subsection{Jeux de données représentatifs}
+\begin{longtable}{p{2.7cm}p{3.0cm}p{4.0cm}p{4.0cm}}
+\caption{Comparaison synthétique de jeux de données courants.}\label{tab:datasets}\\
+\toprule
+\textbf{Jeu} & \textbf{Contexte} & \textbf{Apports} & \textbf{Limites à considérer}\\\midrule
+\endfirsthead
+\toprule\textbf{Jeu} & \textbf{Contexte} & \textbf{Apports} & \textbf{Limites à considérer}\\\midrule
+\endhead
+KDD Cup 99 / NSL-KDD & Trafic réseau classique. & Corpus historiques et protocole largement étudiés. & Ancienneté, redondance et représentativité limitée des menaces modernes.\\
+UNSW-NB15 & Réseau moderne simulé. & Diversité de catégories normales et malveillantes, variables de flux. & Pas spécifiquement centré sur l'IoT.\\
+CICIDS2017 & Réseau d'entreprise. & Scénarios d'attaque et caractéristiques de flux plus récents que KDD. & Le contexte d'entreprise ne reproduit pas toutes les contraintes IoT.\\
+BoT-IoT & Internet des objets et botnets. & Scénarios IoT avec trafic normal et malveillant. & Forte dépendance au scénario et à la distribution du corpus.\\
+CICIoT2023 & Réseau IoT à grande échelle. & 105 dispositifs et 33 attaques réparties en sept catégories. & Les résultats restent liés à la version, aux caractéristiques et au protocole de préparation utilisés.\\
+\bottomrule
+\end{longtable}
+
+\subsection{Justification du choix de CICIoT2023}
+CICIoT2023 a été proposé pour fournir un benchmark de grande échelle consacré aux attaques dans un environnement IoT. Les auteurs décrivent une topologie comprenant 105 dispositifs et 33 attaques regroupées en sept familles : DDoS, DoS, reconnaissance, attaques Web, force brute, spoofing et Mirai \cite{neto2023}. Le jeu offre des données capturées et des fichiers de caractéristiques exploitables pour l'apprentissage automatique. Il correspond donc directement à l'objectif du projet, qui est de comparer des classifieurs sur des flux de trafic IoT.
+
+Il faut distinguer les sept familles générales d'attaques décrites dans l'article et les 34 étiquettes utilisées dans la tâche expérimentale : une classe bénigne et 33 étiquettes fines d'attaques. Le présent travail traite ces étiquettes comme une classification multiclasse à 34 sorties.
+
+\section{Apprentissage automatique pour l'IDS}
+\subsection{Apprentissage supervisé}
+Dans l'apprentissage supervisé, chaque observation est représentée par un vecteur de caractéristiques $x_i$ et associée à une étiquette $y_i$. Le modèle apprend une fonction $f_\theta$ qui associe les caractéristiques à une classe prédite :
+\[
+\hat{y}_i=f_\theta(x_i),\qquad \hat{y}_i\in\{0,1,\ldots,33\}.
+\]
+Le modèle est ajusté sur l'ensemble d'entraînement, ses choix de configuration sont évalués sur la validation, puis ses performances finales sont mesurées sur un test indépendant.
+
+\subsection{Déséquilibre des classes}
+Un jeu de données est déséquilibré lorsque certaines classes sont représentées par beaucoup plus d'exemples que d'autres. Dans ce cas, un modèle peut optimiser son score global en favorisant les classes majoritaires. Les stratégies possibles comprennent le rééchantillonnage, la pondération des classes, les fonctions de perte adaptées et l'analyse macro des métriques. Dans les expériences finales du présent projet, le train est plafonné à 5\,000 exemples par classe lorsque cela est possible et des poids de classes sont employés. \textbf{SMOTE n'est pas appliqué dans le pipeline final.}
+
+\section{Modèles étudiés}
+\subsection{Réseau convolutif 1D (CNN)}
+Un réseau convolutif applique des filtres partagés sur des régions locales d'une entrée. Dans un CNN 1D, un filtre de largeur $k$ parcourt un axe unidimensionnel. Les convolutions peuvent apprendre des combinaisons locales de caractéristiques, puis les couches de regroupement réduisent la dimension. Dans ce projet, les 46 caractéristiques tabulaires sont réorganisées sous la forme $(46,1)$. L'axe traité par la convolution est donc l'ordre des colonnes, et non une chronologie de paquets. Cette distinction est essentielle pour interpréter les résultats.
+
+\subsection{Réseau LSTM}
+Le LSTM est une architecture récurrente conçue pour mieux conserver l'information sur des intervalles plus longs grâce à une mémoire et à des portes de contrôle \cite{hochreiter1997}. Il est adapté lorsque les observations forment une séquence ordonnée. Ici, l'entrée est également de forme $(46,1)$ : chaque caractéristique occupe une position de la pseudo-séquence. En l'absence d'une séquence réelle de paquets, il ne faut pas présenter ce modèle comme ayant appris la dynamique temporelle des connexions. L'expérience de permutation présentée au chapitre 4 teste précisément sa dépendance à l'ordre des caractéristiques.
+
+\subsection{Arbre de décision CART}
+Un arbre de décision partitionne l'espace des caractéristiques à l'aide de tests successifs. À chaque nœud, un critère mesure la pureté des partitions. L'indice de Gini s'écrit :
+\[
+Gini(S)=1-\sum_{k=1}^{K}p_k^2,
+\]
+où $p_k$ représente la proportion de la classe $k$ dans le nœud. L'arbre choisit des seuils qui réduisent l'impureté. Il produit des règles de type \emph{si--alors}, ce qui facilite l'interprétation, mais un arbre trop profond peut surapprendre. Les paramètres de profondeur et de taille minimale des feuilles contrôlent sa complexité \cite{breiman1984}.
+
+\section{Travaux connexes et positionnement}
+Les travaux historiques sur KDD Cup 99 ont mis en évidence l'importance de la qualité et de la redondance des données ; NSL-KDD a ensuite proposé une variante destinée à limiter certaines redondances \cite{tavallaee2009}. UNSW-NB15 a élargi les scénarios et les caractéristiques utilisés pour la détection réseau \cite{moustafa2015}. CICIDS2017 a proposé des scénarios et des caractéristiques de trafic plus récents pour les réseaux d'entreprise \cite{sharafaldin2018}. Pour l'IoT, BoT-IoT a ciblé des scénarios de botnets et d'attaques dans un environnement d'objets connectés \cite{koroniotis2019}.
+
+Les approches d'apprentissage profond ont été étudiées pour la cybersécurité et la détection d'intrusions, notamment les réseaux convolutifs et récurrents. Les travaux de synthèse soulignent toutefois que les performances dépendent fortement des jeux de données, du prétraitement et des protocoles d'évaluation \cite{buczak2016,ferrag2020,vinayakumar2019}. Le présent projet apporte une comparaison contrôlée de trois familles de modèles sur une même représentation à 46 caractéristiques, en mettant l'accent sur le F1 macro, les classes rares, l'interprétabilité et le temps d'inférence.
+
+\section{Synthèse du chapitre}
+La littérature justifie l'utilisation d'un jeu IoT récent et d'une évaluation prudente. Elle rappelle aussi qu'une architecture séquentielle n'est pertinente que si la structure séquentielle de l'entrée possède un sens. Le protocole de ce projet doit donc distinguer clairement les caractéristiques tabulaires de véritables observations temporelles, et analyser les résultats par classe afin de ne pas masquer les difficultés des attaques rares.
+
+% =====================================================================
+% CHAPITRE 2 — DATASET ET PREPROCESSING
+% =====================================================================
+\chapter{Présentation du jeu de données et prétraitement}
+
+\section{Présentation de CICIoT2023}
+\subsection{Origine et contenu}
+CICIoT2023 est un jeu de données consacré aux attaques dans les réseaux IoT. La publication de référence décrit 105 dispositifs IoT et 33 attaques réparties en sept catégories \cite{neto2023}. Les données disponibles dans le projet sont organisées en trois partitions CSV : train, validation et test. Chaque ligne représente un enregistrement de trafic décrit par 46 caractéristiques et une colonne cible \code{label}, soit 47 colonnes au total.
+
+\subsection{Partitions initiales et nettoyage des chevauchements}
+L'audit initial a relevé 5\,491\,971 lignes dans train, 1\,176\,851 dans validation et 1\,176\,851 dans test. La comparaison par empreintes de lignes a détecté des recouvrements entre les partitions. Pour éviter qu'un même enregistrement apparaisse à la fois dans l'apprentissage et dans une partition d'évaluation, les lignes de validation présentes dans test ont été retirées de validation, puis les lignes de train présentes dans test ou dans la validation nettoyée ont été retirées de train.
+
+\begin{table}[H]
+\centering
+\caption{Effet du nettoyage des recouvrements inter-ensembles.}
+\label{tab:split_clean}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Partition} & \textbf{Avant nettoyage} & \textbf{Lignes retirées} & \textbf{Après nettoyage}\\\midrule
+Train & 5\,491\,971 & 115\,591 & 5\,376\,380\\
+Validation & 1\,176\,851 & 12\,422 & 1\,164\,429\\
+Test & 1\,176\,851 & 0 & 1\,176\,851\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Une vérification finale par empreintes a rapporté zéro enregistrement commun entre train et validation, train et test, ou validation et test. Cette opération supprime les recouvrements entre partitions ; elle ne signifie pas que tous les doublons internes à chaque partition ont été supprimés. L'audit a en effet relevé des doublons internes dans les fichiers. Cette nuance est conservée dans l'interprétation méthodologique.
+
+\subsection{Distribution des classes et déséquilibre}
+Les 34 classes sont présentes dans les trois partitions nettoyées. La distribution reste fortement déséquilibrée : certaines catégories DDoS disposent de dizaines ou de centaines de milliers d'exemples, alors que des classes comme \code{Uploading\_Attack}, \code{Recon-PingSweep}, \code{XSS} ou \code{Backdoor\_Malware} sont très minoritaires. Cette situation motive l'utilisation du F1 macro et des poids de classes.
+
+\section{Audit et validation des données}
+L'audit est réalisé par blocs de 100\,000 lignes afin de limiter l'utilisation mémoire. Pour chaque partition, le notebook vérifie le nombre de lignes, la présence de la colonne cible, les noms de colonnes, le nombre de classes, les valeurs manquantes, les valeurs infinies et les valeurs non numériques. Les caractéristiques sont comparées entre les partitions pour vérifier leur cohérence.
+
+Les empreintes sont calculées à partir des caractéristiques et de la cible afin de rechercher les lignes identiques entre les partitions. Cette étape est importante car une fuite de données peut conduire à une évaluation trop optimiste : si un enregistrement d'entraînement réapparaît dans le test, le modèle peut être évalué sur une observation déjà rencontrée.
+
+\section{Échantillonnage du train}
+\subsection{Pourquoi échantillonner ?}
+Le train nettoyé contient plus de cinq millions de lignes. L'entraînement de plusieurs architectures profondes sur la totalité de ces données est coûteux en mémoire et en temps, particulièrement dans un environnement Windows natif sans accélération GPU TensorFlow. Un échantillonnage contrôlé permet de réduire le coût tout en conservant les 34 classes.
+
+\subsection{Méthode retenue}
+Le notebook applique un échantillonnage stratifié par classe, effectué en flux sur des blocs de 100\,000 lignes. Pour chaque classe, un réservoir conserve au maximum 5\,000 observations sélectionnées selon une priorité aléatoire. La graine est fixée à 42. Les classes dont le nombre total d'exemples est inférieur à 5\,000 conservent tous leurs exemples disponibles.
+
+\begin{table}[H]
+\centering
+\caption{Tailles finales utilisées par les expériences.}
+\label{tab:final_sizes}
+\begin{tabular}{lrr}
+\toprule
+\textbf{Ensemble} & \textbf{Taille} & \textbf{Utilisation}\\\midrule
+Train échantillonné & 129\,864 & Ajustement des paramètres du modèle\\
+Validation & 1\,164\,429 & Suivi et sélection des hyperparamètres\\
+Test & 1\,176\,851 & Évaluation finale indépendante\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le train échantillonné n'atteint pas 34 fois 5\,000 exemples car plusieurs classes minoritaires contiennent moins de 5\,000 observations dans le train nettoyé. La méthode plafonne les classes abondantes sans fabriquer artificiellement des exemples.
+
+\section{Encodage des étiquettes}
+Les étiquettes textuelles sont transformées en identifiants entiers par un \code{LabelEncoder} ajusté uniquement sur les classes du train échantillonné. Les identifiants vont de 0 à 33. L'encodeur est sauvegardé dans \code{encoder.pkl} afin que les mêmes correspondances soient réutilisées pendant la validation, le test et l'inférence.
+
+\section{Normalisation des caractéristiques}
+Le \code{StandardScaler} est ajusté sur les caractéristiques du train échantillonné uniquement. Pour une caractéristique $j$, la transformation est :
+\[
+z_{ij}=\frac{x_{ij}-\mu_j}{\sigma_j},
+\]
+où $\mu_j$ et $\sigma_j$ sont respectivement la moyenne et l'écart-type estimés sur le train. Le scaler est ensuite appliqué sans réajustement à validation et test. Cette séparation évite d'utiliser les statistiques des ensembles d'évaluation pendant l'apprentissage.
+
+\section{Gestion du déséquilibre : pondération des classes}
+Les poids de classes sont calculés à partir de la distribution du train et utilisés pour donner davantage d'importance aux classes sous-représentées pendant l'apprentissage des réseaux profonds. Le Decision Tree utilise également \code{class\_weight='balanced'}. Cette stratégie ne modifie pas les exemples de validation ou de test.
+
+\paragraph{Précision importante sur SMOTE.} Les fichiers historiques \code{.py} présents dans l'archive contiennent encore une ancienne procédure faisant référence à SMOTE et à une taille d'entraînement proche de 170\,000. En revanche, les résumés expérimentaux finaux, le pipeline de prétraitement final et les métadonnées des trois expériences indiquent explicitement \code{smote=false}. Le présent rapport décrit donc les expériences finales effectivement sauvegardées : échantillonnage plafonné et pondération des classes, sans SMOTE. Pour une remise du code parfaitement cohérente, les scripts historiques doivent être clairement identifiés comme versions antérieures ou alignés sur le notebook final.
+
+\section{Contrat d'entrée et artefacts}
+Les modèles attendent exactement les 46 caractéristiques dans l'ordre sauvegardé par \code{feature\_columns.pkl}. L'ordre est important, notamment pour les réseaux profonds. Les autres artefacts sont : \code{encoder.pkl}, \code{scaler.pkl}, \code{class\_weights.pkl} et les fichiers de métadonnées du prétraitement. Les modèles entraînés sont sauvegardés sous \code{best\_cnn\_model.keras}, \code{best\_lstm\_model.keras} et \code{dt\_model.pkl}.
+
+\section{Synthèse du chapitre}
+Le pipeline final utilise une séparation train/validation/test sans recouvrement inter-partitions détecté, un train échantillonné à 129\,864 lignes, un encodage appris sur le train et une normalisation ajustée exclusivement sur ce même train. Les données de validation et de test restent non synthétiques et ne sont pas utilisées pour ajuster le scaler. Ces choix constituent la base des résultats présentés ensuite.
+
+% =====================================================================
+% CHAPITRE 3 — MODELES
+% =====================================================================
+\chapter{Conception et entraînement des modèles}
+
+\section{Protocole commun}
+Les trois modèles utilisent la même représentation à 46 caractéristiques et la même cible à 34 classes. Le train échantillonné sert à l'apprentissage, la validation sert au suivi et à la sélection des paramètres, et le test est réservé à la mesure finale. Les graines aléatoires sont fixées lorsque cela est applicable. Les modèles profonds utilisent des entrées de forme $(46,1)$, obtenues en ajoutant une dimension de canal au vecteur tabulaire.
+
+\section{CNN 1D}
+\subsection{Architecture}
+Le CNN sauvegardé est constitué d'une entrée de forme $(46,1)$, de blocs convolutifs 1D, de normalisation, d'activations ReLU, de max-pooling et de dropout, suivis d'un agrégateur global et d'un classifieur dense. La configuration vérifiée dans le modèle sauvegardé est résumée ci-dessous.
+
+\begin{table}[H]
+\centering
+\caption{Architecture du CNN 1D sauvegardé.}
+\begin{tabularx}{\linewidth}{p{4.0cm}p{3.1cm}X}
+\toprule
+\textbf{Couche} & \textbf{Configuration} & \textbf{Rôle}\\\midrule
+Entrée & $(46,1)$ & 46 caractéristiques et un canal.\\
+Conv1D + BN + ReLU & 64 filtres, noyau 3 & Extraction de motifs locaux.\\
+MaxPooling1D + Dropout & Dropout 0,20 & Réduction de dimension et régularisation.\\
+Conv1D + BN + ReLU & 128 filtres, noyau 3 & Extraction de motifs plus riches.\\
+MaxPooling1D + Dropout & Dropout 0,25 & Réduction de dimension et régularisation.\\
+Conv1D & 128 filtres, noyau 3, ReLU & Dernière extraction convolutive.\\
+GlobalAveragePooling1D & — & Agrégation des cartes de caractéristiques.\\
+Dense + Dropout & 128 unités, ReLU, dropout 0,35 & Classification intermédiaire.\\
+Dense de sortie & 34 unités, Softmax & Scores des 34 classes.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La couche Softmax transforme les scores en valeurs normalisées sur les 34 classes. La classe prédite correspond à l'indice du score maximal. Le CNN apprend des motifs locaux le long de l'ordre des caractéristiques ; cet ordre est donc une composante de la représentation choisie.
+
+\subsection{Configuration d'entraînement}
+Les résumés d'expérience indiquent un optimiseur Adam, un taux d'apprentissage initial de $10^{-3}$, une taille de lot de 256, un maximum de 50 époques et une pondération des classes. Les données sont alimentées par lots et les artefacts du meilleur modèle sont sauvegardés. Le modèle final retenu est \code{best\_cnn\_model.keras}.
+
+\section{LSTM}
+\subsection{Architecture}
+Le modèle LSTM sauvegardé comprend deux couches récurrentes empilées. La première comporte 64 unités et renvoie la séquence complète ; la seconde comporte 32 unités et renvoie son dernier état. Des couches Dropout encadrent les couches récurrentes et la couche dense intermédiaire.
+
+\begin{table}[H]
+\centering
+\caption{Architecture du LSTM sauvegardé.}
+\begin{tabularx}{\linewidth}{p{4.0cm}p{3.1cm}X}
+\toprule
+\textbf{Couche} & \textbf{Configuration} & \textbf{Rôle}\\\midrule
+Entrée & $(46,1)$ & 46 positions de caractéristiques.\\
+LSTM 1 & 64 unités, séquence retournée & Traitement récurrent de la pseudo-séquence.\\
+Dropout & 0,25 & Régularisation.\\
+LSTM 2 & 32 unités & Résumé de la pseudo-séquence.\\
+Dropout & 0,30 & Régularisation.\\
+Dense & 64 unités, ReLU & Combinaison des représentations.\\
+Dropout & 0,25 & Régularisation.\\
+Dense de sortie & 34 unités, Softmax & Classification multiclasse.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Configuration d'entraînement}
+Le LSTM utilise Adam avec un taux initial de $10^{-3}$, une perte Sparse Categorical Crossentropy, des lots de 256 et 50 époques complétées dans le résumé final. La pondération des classes est activée et SMOTE n'est pas appliqué. Les callbacks de sauvegarde du meilleur modèle, d'arrêt anticipé et de réduction du taux d'apprentissage contrôlent l'entraînement.
+
+\subsection{Limite de l'interprétation temporelle}
+Même si le LSTM est conçu pour traiter des séquences, les 46 entrées de ce projet sont des variables tabulaires de flux. Elles ne sont pas 46 instants successifs d'une connexion. Il est donc plus exact de parler de \emph{pseudo-séquence de caractéristiques}. Une véritable modélisation temporelle nécessiterait des paquets ou fenêtres ordonnés dans le temps, ainsi que des informations permettant de regrouper les observations par flux ou par dispositif.
+
+\section{Arbre de décision CART}
+\subsection{Configuration}
+Le classifieur utilisé est \code{DecisionTreeClassifier} avec le critère Gini, une pondération équilibrée des classes, une graine 42, un minimum de 20 observations pour diviser un nœud et un minimum de 10 observations par feuille. La profondeur maximale a été explorée sur plusieurs valeurs et sélectionnée à partir du F1 macro de validation.
+
+\begin{table}[H]
+\centering
+\caption{Hyperparamètres du Decision Tree final.}
+\begin{tabular}{ll}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur}\\\midrule
+Critère & Gini\\
+Profondeur maximale & 20\\
+Minimum pour une division & 20\\
+Minimum par feuille & 10\\
+Pondération des classes & balanced\\
+Graine aléatoire & 42\\
+Profondeur effective & 20\\
+Nombre de nœuds & 539\\
+Nombre de feuilles & 270\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Sélection de la profondeur}
+La profondeur 20 a été retenue parce qu'elle donne le meilleur F1 macro sur validation parmi les profondeurs testées. Le test n'a pas servi à sélectionner ce paramètre. Cette séparation est importante : le test doit fournir une estimation finale et non participer au réglage du modèle.
+
+\section{Pourquoi comparer ces trois modèles ?}
+Le CNN représente une approche profonde capable d'extraire des motifs locaux ; le LSTM représente une architecture récurrente classiquement utilisée pour les séquences ; l'arbre de décision représente une approche tabulaire classique, rapide et interprétable. Leur comparaison permet de vérifier si une architecture profonde apporte un avantage sur des données tabulaires IoT ou si un modèle plus simple est plus approprié à cette représentation.
+
+\section{Synthèse du chapitre}
+Les trois modèles partagent les mêmes données finales et les mêmes 34 classes, mais exploitent différemment les caractéristiques. Les modèles CNN et LSTM interprètent l'ordre des colonnes comme un axe structuré, tandis que l'arbre de décision apprend des seuils sur les variables. Cette différence aide à expliquer les résultats observés.
+
+% =====================================================================
+% CHAPITRE 4 — EVALUATION
+% =====================================================================
+\chapter{Évaluation expérimentale et résultats}
+
+\section{Protocole d'évaluation}
+Les métriques finales sont calculées sur les 1\,176\,851 lignes du test. Pour chaque classe, on calcule précision, rappel et F1-score. Les scores macro sont des moyennes non pondérées entre les classes, tandis que les scores pondérés tiennent compte du support de chaque classe. Les résultats sont reportés sous forme décimale dans les fichiers sources et convertis en pourcentage dans les commentaires du rapport.
+
+\section{Définition des métriques}
+Soient $TP$ les vrais positifs, $TN$ les vrais négatifs, $FP$ les faux positifs et $FN$ les faux négatifs. Les principales métriques binaires sont :
+\[
+\text{Accuracy}=\frac{TP+TN}{TP+TN+FP+FN},
+\]
+\[
+\text{Precision}=\frac{TP}{TP+FP},\qquad
+\text{Recall}=\frac{TP}{TP+FN},
+\]
+\[
+F1=2\times\frac{\text{Precision}\times\text{Recall}}{\text{Precision}+\text{Recall}}.
+\]
+En multiclasse, ces métriques sont calculées classe par classe. Le F1 macro est :
+\[
+F1_{macro}=\frac{1}{K}\sum_{k=1}^{K}F1_k,
+\]
+et le F1 pondéré est :
+\[
+F1_{pondéré}=\sum_{k=1}^{K}\frac{n_k}{N}F1_k,
+\]
+où $K=34$, $n_k$ est le nombre d'exemples de la classe $k$ et $N$ le nombre total d'exemples. Le F1 macro donne le même poids à chaque classe ; il est donc particulièrement utile pour révéler les faiblesses sur les classes rares.
+
+\section{Résultats du CNN}
+\subsection{Courbes d'apprentissage}
+La figure \ref{fig:cnn_curves} présente les courbes de perte et d'exactitude durant l'entraînement. Elles permettent de suivre la progression du modèle et de comparer les comportements sur train et validation. La lecture des courbes doit être rapprochée des métriques finales, car une convergence correcte ne garantit pas une performance homogène sur toutes les catégories.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,height=0.65\textheight,keepaspectratio]{cnn_training_curves.png}
+\caption{Courbes d'entraînement du CNN : perte et exactitude sur train et validation.}
+\label{fig:cnn_curves}
+\end{figure}
+
+\subsection{Métriques finales}
+\begin{table}[H]
+\centering
+\caption{Résultats du CNN sur le test (34 classes).}
+\begin{tabular}{lr}
+\toprule
+\textbf{Métrique} & \textbf{Valeur}\\\midrule
+Accuracy & 0,795247\\
+Precision macro & 0,540575\\
+Recall macro & 0,626222\\
+F1 macro & 0,529438\\
+Precision pondérée & 0,807602\\
+Recall pondéré & 0,795247\\
+F1 pondéré & 0,782590\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le CNN classe correctement environ 79,52\% des observations du test. L'écart entre F1 pondéré (78,26\%) et F1 macro (52,94\%) montre que les performances sont nettement moins homogènes lorsqu'on accorde le même poids à chacune des 34 classes. Le modèle reconnaît mieux les classes fréquentes que certaines catégories rares.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.68\textheight,keepaspectratio]{cnn_test_confusion_matrix.png}
+\caption{Matrice de confusion du CNN sur le test.}
+\label{fig:cnn_cm}
+\end{figure}
+
+\section{Résultats du LSTM}
+\subsection{Courbes d'apprentissage}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,height=0.65\textheight,keepaspectratio]{lstm_training_curves.png}
+\caption{Courbes d'entraînement du LSTM : perte et exactitude sur train et validation.}
+\label{fig:lstm_curves}
+\end{figure}
+
+\subsection{Métriques finales}
+\begin{table}[H]
+\centering
+\caption{Résultats du LSTM sur le test (34 classes).}
+\begin{tabular}{lr}
+\toprule
+\textbf{Métrique} & \textbf{Valeur}\\\midrule
+Accuracy & 0,758895\\
+Precision macro & 0,532875\\
+Recall macro & 0,597771\\
+F1 macro & 0,500665\\
+Precision pondérée & 0,798345\\
+Recall pondéré & 0,758895\\
+F1 pondéré & 0,730710\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le LSTM obtient une exactitude de 75,89\% et un F1 macro de 50,07\%. Il est inférieur au CNN sur les sept métriques globales rapportées. Cela ne signifie pas que le LSTM est intrinsèquement moins performant que le CNN : la représentation actuelle ne contient pas une véritable séquence temporelle. Le modèle récurrent est donc évalué dans un cadre qui ne correspond pas pleinement à son avantage théorique.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.68\textheight,keepaspectratio]{lstm_test_confusion_matrix.png}
+\caption{Matrice de confusion du LSTM sur le test.}
+\label{fig:lstm_cm}
+\end{figure}
+
+\section{Résultats de l'arbre de décision}
+\subsection{Sélection de la profondeur}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{dt_depth_curve.png}
+\caption{Évolution des métriques de validation selon la profondeur maximale de l'arbre.}
+\label{fig:dt_depth}
+\end{figure}
+La profondeur 20 a été sélectionnée sur le F1 macro de validation, qui atteint 0,806377. La performance de validation est très proche de celle du test, ce qui constitue un signe de stabilité dans le protocole courant, sans constituer à lui seul une preuve de généralisation à d'autres réseaux.
+
+\subsection{Métriques finales}
+\begin{table}[H]
+\centering
+\caption{Résultats du Decision Tree sur le test (34 classes).}
+\begin{tabular}{lr}
+\toprule
+\textbf{Métrique} & \textbf{Valeur}\\\midrule
+Accuracy & 0,986255\\
+Precision macro & 0,826785\\
+Recall macro & 0,853553\\
+F1 macro & 0,804488\\
+Precision pondérée & 0,994942\\
+Recall pondéré & 0,986255\\
+F1 pondéré & 0,990023\\
+Temps d'évaluation du test & 5,770 s\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'arbre obtient 98,63\% d'exactitude et un F1 macro de 80,45\%. L'écart entre F1 macro et F1 pondéré reste important, mais il est nettement moins marqué que pour les réseaux profonds. La structure de l'arbre permet de partitionner directement l'espace tabulaire par seuils et de produire des règles explicables.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth,height=0.68\textheight,keepaspectratio]{dt_test_confusion_matrix.png}
+\caption{Matrice de confusion du Decision Tree sur le test.}
+\label{fig:dt_cm}
+\end{figure}
+
+\subsection{Importance des caractéristiques}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{dt_feature_importance.png}
+\caption{Importance des principales caractéristiques selon le critère Gini.}
+\label{fig:dt_importance}
+\end{figure}
+
+La variable \code{IAT} (inter-arrival time) possède une importance de 0,601292, soit environ 60,13\% de l'importance totale. Elle est suivie de \code{AVG} (0,067794), \code{Protocol Type} (0,067055), \code{fin\_flag\_number} (0,035697), \code{ICMP} (0,035686), \code{syn\_count} (0,035546), \code{psh\_flag\_number} (0,034229), \code{Min} (0,032174) et \code{Magnitue} (0,030697). Cette hiérarchie indique que l'arbre s'appuie principalement sur le temps inter-arrivée, les statistiques de taille/durée et certains indicateurs de protocole ou de drapeaux TCP.
+
+\section{Comparaison multiclasse}
+\begin{table}[H]
+\centering
+\caption{Comparaison des trois modèles sur le test.}
+\label{tab:multi_comparison}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{Acc.} & \textbf{P macro} & \textbf{R macro} & \textbf{F1 macro} & \textbf{P pond.} & \textbf{R pond.} & \textbf{F1 pond.}\\\midrule
+CNN & 0,7952 & 0,5406 & 0,6262 & 0,5294 & 0,8076 & 0,7952 & 0,7826\\
+LSTM & 0,7589 & 0,5329 & 0,5978 & 0,5007 & 0,7983 & 0,7589 & 0,7307\\
+Decision Tree & \textbf{0,9863} & \textbf{0,8268} & \textbf{0,8536} & \textbf{0,8045} & \textbf{0,9949} & \textbf{0,9863} & \textbf{0,9900}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{multiclass_metrics_comparison.png}
+\caption{Comparaison graphique des métriques multiclasse.}
+\label{fig:multi_plot}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth]{macro_f1_comparison.png}
+\caption{Comparaison du F1 macro, métrique particulièrement informative en présence de classes déséquilibrées.}
+\label{fig:macro_plot}
+\end{figure}
+
+L'arbre de décision dépasse le CNN de 19,10 points d'exactitude et de 27,51 points de F1 macro. Il dépasse le LSTM de 22,74 points d'exactitude et de 30,38 points de F1 macro. Le CNN est supérieur au LSTM sur toutes les métriques globales de la table. Cette hiérarchie est cohérente avec la nature tabulaire des données et avec la forte capacité de l'arbre à exploiter des seuils sur des variables discriminantes.
+
+\section{Analyse par classe et classes difficiles}
+Les scores globaux ne suffisent pas à comprendre le comportement d'un IDS. La figure \ref{fig:weak_classes} compare les F1-scores des classes les plus difficiles. Certaines catégories sont très peu représentées dans le test : \code{Uploading\_Attack} compte 33 exemples, \code{Recon-PingSweep} 53, \code{Backdoor\_Malware} 89, \code{XSS} 103, \code{CommandInjection} 119 et \code{BrowserHijacking} 134.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\linewidth]{weakest_classes_f1_comparison.png}
+\caption{F1-score des classes les plus difficiles pour les trois modèles.}
+\label{fig:weak_classes}
+\end{figure}
+
+Pour l'arbre de décision, les trois F1-scores les plus faibles sont ceux de \code{Uploading\_Attack} (0,00832), \code{SqlInjection} (0,08056) et \code{BrowserHijacking} (0,15571). Le cas \code{Uploading\_Attack} est particulièrement révélateur : le rappel atteint 0,9394, mais la précision est seulement 0,00418. Le modèle retrouve la majorité des exemples de cette classe, mais produit énormément de fausses prédictions de cette catégorie. Un rappel élevé ne signifie donc pas nécessairement une détection fiable si la précision est très faible.
+
+\begin{table}[H]
+\centering
+\caption{Quelques classes difficiles pour le Decision Tree sur le test.}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Classe} & \textbf{Support} & \textbf{Précision} & \textbf{Rappel} & \textbf{F1}\\\midrule
+Uploading\_Attack & 33 & 0,0042 & 0,9394 & 0,0083\\
+SqlInjection & 148 & 0,0426 & 0,7365 & 0,0806\\
+BrowserHijacking & 134 & 0,0881 & 0,6716 & 0,1557\\
+Recon-PingSweep & 53 & 0,3113 & 0,6226 & 0,4151\\
+XSS & 103 & 0,4574 & 0,4175 & 0,4365\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cette analyse montre pourquoi le F1 macro est important : les classes majoritaires peuvent dominer les scores pondérés, tandis que les classes rares restent difficiles. Pour un système de sécurité opérationnel, il serait nécessaire d'examiner les coûts métier des erreurs et de calibrer les seuils ou les stratégies de classification selon les priorités de sécurité.
+
+\section{Évaluation binaire complémentaire : Benign vs Attack}
+La comparaison binaire est obtenue après les prédictions multiclasse. La classe \code{BenignTraffic} est transformée en classe 0 et toutes les autres classes en classe 1 (\code{Attack}). Les prédictions des modèles sont regroupées selon la même règle. Aucun modèle binaire distinct n'est entraîné : il s'agit d'une évaluation post-hoc des sorties multiclasse.
+
+\begin{table}[H]
+\centering
+\caption{Résultats binaires post-hoc sur le test.}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Modèle} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Temps (s)}\\\midrule
+CNN & 0,988972 & 0,990508 & 0,998273 & 0,994375 & 36,324\\
+LSTM & 0,986685 & 0,988971 & 0,997488 & 0,993211 & 117,621\\
+Decision Tree & \textbf{0,993741} & \textbf{0,994400} & \textbf{0,999217} & \textbf{0,996803} & \textbf{0,448}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{binary_confusion_matrices.png}
+\caption{Matrices de confusion binaires disponibles dans les résultats de comparaison.}
+\label{fig:binary_cm}
+\end{figure}
+
+Les trois modèles obtiennent des scores binaires élevés, avec un avantage pour l'arbre de décision. Cette tâche est toutefois moins fine que la classification à 34 classes : elle répond seulement à la question « bénin ou attaque ? » et ne permet pas d'identifier la famille d'attaque. Les métriques binaires ne doivent donc pas remplacer les résultats multiclasse.
+
+\section{Temps d'inférence}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{inference_time_comparison.png}
+\caption{Temps d'inférence mesuré sur le jeu de test dans l'expérience binaire.}
+\label{fig:inference_time}
+\end{figure}
+
+Le temps mesuré pour le CNN est de 36,324 s, celui du LSTM de 117,621 s et celui de l'arbre de décision de 0,448 s sur 1\,176\,851 observations. Ces mesures proviennent du même environnement d'exécution, mais elles restent dépendantes du matériel, des versions logicielles, de la taille des lots et de l'implémentation. Elles ne constituent pas une mesure de latence par paquet sur une passerelle IoT. Dans le cadre de cette expérience, l'arbre est nettement le plus rapide.
+
+\section{Expérience d'ablation : permutation de l'ordre des caractéristiques}
+L'expérience consiste à évaluer le LSTM une première fois avec l'ordre canonique des 46 caractéristiques, puis avec une permutation aléatoire fixe (graine 42), sans réentraîner le modèle. Les résultats sauvegardés sont :
+\begin{table}[H]
+\centering
+\caption{Résultats de l'ablation sur l'ordre des caractéristiques.}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Ordre} & \textbf{Accuracy} & \textbf{F1 pondéré} & \textbf{F1 macro}\\\midrule
+Original & 0,758895 & 0,730710 & 0,500665\\
+Permutation aléatoire & 0,202111 & 0,175195 & 0,055635\\
+Différence (original - permuté) & 0,556784 & 0,555515 & 0,445030\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La chute de 55,68 points d'exactitude montre une forte sensibilité du LSTM à la position des caractéristiques. Cette expérience ne prouve pas l'apprentissage de dépendances temporelles : elle montre que l'ordre des colonnes joue un rôle dans les prédictions. Elle confirme la nécessité de conserver le même ordre à l'entraînement et à l'inférence, et souligne que la représentation choisie est une pseudo-séquence plutôt qu'une séquence réelle.
+
+\section{Synthèse des résultats}
+L'arbre de décision domine les métriques globales multiclasse et binaires, et son temps d'inférence mesuré est le plus faible. Le CNN est le deuxième modèle sur les métriques globales, puis le LSTM. Toutefois, la performance élevée de l'arbre ne doit pas masquer ses erreurs sur les classes rares. Le choix d'un modèle pour un IDS réel doit donc intégrer la précision par classe, le coût des faux positifs et faux négatifs, la vitesse et les contraintes du matériel cible.
+
+% =====================================================================
+% CHAPITRE 5 — DISCUSSION, INTERFACE, LIMITES
+% =====================================================================
+\chapter{Discussion, interface applicative et limites}
+
+\section{Réponse aux questions de recherche}
+\subsection{Pourquoi l'arbre de décision est-il le meilleur dans cette expérience ?}
+Les caractéristiques sont tabulaires et comportent des indicateurs de protocole, des statistiques de taille et des mesures temporelles agrégées. Un arbre peut découper directement cet espace par seuils. Il n'a pas besoin de construire une représentation séquentielle artificielle. L'importance élevée de \code{IAT} et les performances obtenues sur validation et test appuient cette interprétation.
+
+\subsection{Pourquoi le F1 macro est-il inférieur au F1 pondéré ?}
+Le F1 pondéré reflète davantage les classes qui possèdent un grand support. Le F1 macro attribue le même poids à chacune des 34 classes. Les catégories rares, pour lesquelles le modèle commet davantage d'erreurs, réduisent donc le F1 macro. L'écart entre les deux mesures est un indicateur de l'hétérogénéité des performances.
+
+\subsection{Pourquoi conserver CNN et LSTM ?}
+Même s'ils sont moins performants dans cette expérience, ils fournissent un point de comparaison avec des architectures profondes souvent utilisées dans la littérature. Leur étude permet de discuter de la représentation des données, de la sensibilité à l'ordre des colonnes et du coût d'inférence. Le résultat négatif relatif du LSTM est informatif : il rappelle qu'une architecture séquentielle ne transforme pas automatiquement des colonnes tabulaires en séquence temporelle.
+
+\subsection{Le modèle est-il prêt pour un déploiement réel ?}
+Non, pas sur la seule base des résultats hors ligne. Les expériences démontrent la faisabilité de la classification sur un benchmark, mais un déploiement exigerait une validation sur trafic réel, une analyse de dérive, une mesure sur matériel contraint, une gestion des mises à jour, une calibration des alertes et un suivi des faux positifs.
+
+\section{Interface applicative SENTINELIDS}
+Le projet a également comporté une interface Web de démonstration destinée à rendre le pipeline accessible à un utilisateur. L'interface est identifiée par le nom \textbf{SENTINELIDS — IoT Security Platform}. Elle permet de présenter les informations générales, de sélectionner un modèle, de téléverser un fichier CSV, de consulter le résumé d'une analyse et de retrouver l'historique des exécutions.
+
+\subsection{Organisation fonctionnelle des écrans}
+\begin{table}[H]
+\centering
+\caption{Écrans fonctionnels de l'interface SENTINELIDS.}
+\begin{tabularx}{\linewidth}{p{3.4cm}X}
+\toprule
+\textbf{Écran} & \textbf{Fonction attendue}\\\midrule
+Overview / Dashboard & Présenter une synthèse des analyses, les volumes de flux et les alertes enregistrées.\\
+Traffic Detection & Charger un CSV, choisir CNN, LSTM ou Decision Tree, lancer l'analyse et afficher les résultats.\\
+AI Models & Présenter les modèles disponibles et leur état de disponibilité.\\
+Security Alerts & Consulter les alertes créées à partir des résultats de détection.\\
+Analysis History & Retrouver les analyses enregistrées, leur date, le fichier, le modèle utilisé et les métriques.\\
+Settings & Regrouper les paramètres de l'application.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Parcours fonctionnel d'une analyse}
+L'utilisateur ouvre la page de détection, sélectionne un fichier CSV contenant les 46 caractéristiques attendues, choisit un modèle disponible, puis déclenche l'analyse. Le système applique le même contrat de prétraitement que celui utilisé lors de l'entraînement, effectue la prédiction et retourne un résumé. Les informations importantes sont le nombre total de flux, le nombre de flux bénins, le nombre de flux classés comme attaques, le taux d'attaque, l'identifiant d'analyse et le modèle effectivement utilisé.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.55cm,>=Latex,every node/.style={font=\small},box/.style={draw=navy,rounded corners=4pt,fill=lightblue,minimum width=3.0cm,minimum height=0.85cm,align=center}]
+\node[box] (user) {Utilisateur\\SENTINELIDS};
+\node[box,right=1.0cm of user] (upload) {Téléversement\\CSV + choix du modèle};
+\node[box,right=1.0cm of upload] (api) {Service d'analyse\\et prétraitement};
+\node[box,below=0.8cm of api] (model) {CNN / LSTM /\\Decision Tree};
+\node[box,left=1.0cm of model] (db) {Enregistrement\\historique / alertes};
+\node[box,left=1.0cm of db] (result) {Résultats affichés\\et consultation};
+\draw[->,thick] (user)--(upload);
+\draw[->,thick] (upload)--(api);
+\draw[->,thick] (api)--(model);
+\draw[->,thick] (model)--(db);
+\draw[->,thick] (db)--(result);
+\draw[->,thick] (result.north) |- (user.south);
+\end{tikzpicture}
+\caption{Schéma fonctionnel du parcours d'analyse dans l'application. Il s'agit d'un schéma explicatif et non d'une capture d'écran.}
+\label{fig:interface_flow}
+\end{figure}
+
+\subsection{Précision sur le mode de fonctionnement}
+Le processus présenté est une analyse hors ligne d'un fichier CSV préparé. Il ne s'agit pas d'une capture directe de paquets réseau en temps réel. Cette distinction est importante : le système reçoit des flux déjà représentés par des caractéristiques et réalise leur classification. Une extension future pourrait connecter un collecteur de trafic ou une passerelle pour alimenter automatiquement le pipeline.
+
+\subsection{Captures d'écran de l'interface}
+Les fichiers transmis pour la rédaction contiennent les notebooks, les modèles sauvegardés et les résultats graphiques, mais aucune capture d'écran de l'interface Web. Le schéma de la figure \ref{fig:interface_flow} documente donc le parcours fonctionnel sans prétendre reproduire visuellement l'application. Pour une version définitive illustrée, les captures réelles des écrans Dashboard, Traffic Detection, AI Models, Security Alerts et Analysis History devront être intégrées à cet emplacement. Aucune capture fictive n'est présentée comme une preuve de fonctionnement.
+
+\section{Limites méthodologiques}
+\begin{itemize}
+\item \textbf{Représentation tabulaire :} le CNN et le LSTM traitent l'ordre des colonnes comme un axe structuré. Ce n'est pas une chronologie réelle de paquets.
+\item \textbf{Classes très rares :} certaines classes du test disposent de quelques dizaines ou centaines d'exemples. Les métriques correspondantes sont instables et peuvent rester faibles.
+\item \textbf{Échantillonnage du train :} le plafonnement à 5\,000 exemples par classe réduit le coût, mais change la distribution d'apprentissage par rapport au corpus complet.
+\item \textbf{Absence de SMOTE dans la version finale :} la pondération des classes aide à traiter le déséquilibre, mais ne crée pas d'exemples supplémentaires pour les catégories les plus rares.
+\item \textbf{Doublons internes :} le nettoyage a éliminé les recouvrements inter-partitions détectés, mais les doublons internes ne sont pas tous supprimés.
+\item \textbf{Évaluation binaire post-hoc :} la tâche binaire est obtenue en regroupant les sorties multiclasse ; aucun modèle binaire distinct n'a été entraîné.
+\item \textbf{Temps de calcul dépendant du matériel :} les temps mesurés ne constituent pas une mesure sur passerelle IoT ni une garantie de latence en production.
+\item \textbf{Un seul benchmark :} aucune validation externe sur CICIDS2017, UNSW-NB15 ou un trafic IoT réel n'a été conduite.
+\item \textbf{Scripts historiques :} l'archive contient des fichiers Python plus anciens qui mentionnent SMOTE et d'anciennes tailles de partitions. Les métriques finales présentées ici sont celles des fichiers de résultats récents et des métadonnées expérimentales correspondantes.
+\end{itemize}
+
+\section{Perspectives d'amélioration}
+\begin{itemize}
+\item Construire de véritables séquences temporelles à partir de paquets ou de fenêtres de flux ordonnées.
+\item Étudier des modèles adaptés aux données tabulaires, notamment Random Forest, Gradient Boosting, XGBoost ou LightGBM.
+\item Réaliser une analyse spécifique des classes rares, avec davantage de données représentatives et une pondération sensible au coût.
+\item Calibrer les scores et définir des seuils adaptés aux exigences opérationnelles d'un IDS.
+\item Évaluer la robustesse sur d'autres jeux de données et sur du trafic capturé dans un environnement réel.
+\item Mesurer la mémoire, le temps de réponse par lot, l'énergie et la latence sur une passerelle IoT.
+\item Ajouter une surveillance de dérive, une traçabilité des versions de modèles et un mécanisme de réentraînement contrôlé.
+\item Connecter l'interface à un flux de collecte réel, tout en conservant une séparation entre détection, décision de blocage et validation humaine.
+\end{itemize}
+
+% =====================================================================
+% CONCLUSION
+% =====================================================================
+\chapter*{Conclusion générale}
+\addcontentsline{toc}{chapter}{Conclusion générale}
+Ce projet a étudié la détection d'intrusions dans les réseaux IoT à partir du jeu de données CICIoT2023. Le travail a couvert les fondements théoriques des IDS, la comparaison de jeux de données, l'audit des partitions, la préparation de 46 caractéristiques, l'entraînement de trois modèles et une évaluation détaillée sur 34 classes.
+
+Le protocole final a utilisé 129\,864 exemples d'entraînement après échantillonnage stratifié, 1\,164\,429 exemples de validation et 1\,176\,851 exemples de test. Les recouvrements inter-partitions détectés ont été éliminés et vérifiés. Le prétraitement s'appuie sur un encodeur et un scaler ajustés sur le train ; la version finale utilise une pondération des classes et n'applique pas SMOTE.
+
+Sur le test, l'arbre de décision a obtenu la meilleure performance globale avec 98,63\% d'exactitude, 80,45\% de F1 macro et 99,00\% de F1 pondéré. Le CNN a atteint 79,52\% d'exactitude et le LSTM 75,89\%. L'arbre a également présenté le temps d'inférence le plus court dans la mesure comparative. Son importance de caractéristiques met en évidence le rôle dominant de \code{IAT}. Néanmoins, les résultats par classe révèlent que certaines catégories rares, notamment \code{Uploading\_Attack}, restent difficiles : une forte exactitude globale ne garantit donc pas une détection équilibrée de toutes les attaques.
+
+L'expérience de permutation a confirmé la forte sensibilité du LSTM à l'ordre des colonnes, sans démontrer l'apprentissage d'une temporalité réelle. Cette observation souligne que la structure de l'entrée doit correspondre à l'architecture choisie. Le travail constitue ainsi une étude comparative utile sur des données IoT tabulaires, mais ne représente pas encore une validation en production. Une étape future devra tester le système sur du trafic réel, mesurer ses coûts sur matériel contraint, traiter les classes rares et intégrer une véritable chaîne de collecte et d'alerte.
+
+% =====================================================================
+% BIBLIOGRAPHIE
+% =====================================================================
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{Bibliographie}
+
+\bibitem{neto2023}
+E. C. P. Neto, S. Dadkhah, R. Ferreira, A. Zohourian, R. Lu et A. A. Ghorbani,
+``CICIoT2023: A Real-Time Dataset and Benchmark for Large-Scale Attacks in IoT Environment,''
+\textit{Sensors}, vol. 23, no. 13, article 5941, 2023. DOI: \url{https://doi.org/10.3390/s23135941}.
+
+\bibitem{nist}
+National Institute of Standards and Technology,
+\textit{Guide to Intrusion Detection and Prevention Systems (IDPS)}, NIST Special Publication 800-94, 2007. \url{https://csrc.nist.gov/pubs/sp/800/94/final}.
+
+\bibitem{buczak2016}
+A. L. Buczak et E. Guven,
+``A Survey of Data Mining and Machine Learning Methods for Cyber Security Intrusion Detection,''
+\textit{IEEE Communications Surveys \& Tutorials}, vol. 18, no. 2, pp. 1153--1176, 2016. DOI: \url{https://doi.org/10.1109/COMST.2015.2494502}.
+
+\bibitem{tavallaee2009}
+M. Tavallaee, E. Bagheri, W. Lu et A. A. Ghorbani,
+``A Detailed Analysis of the KDD CUP 99 Data Set,''
+in \textit{Proc. IEEE Symposium on Computational Intelligence for Security and Defense Applications}, 2009.
+
+\bibitem{moustafa2015}
+N. Moustafa et J. Slay,
+``UNSW-NB15: A Comprehensive Data Set for Network Intrusion Detection Systems,''
+in \textit{Military Communications and Information Systems Conference}, 2015.
+
+\bibitem{sharafaldin2018}
+I. Sharafaldin, A. H. Lashkari et A. A. Ghorbani,
+``Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization,''
+in \textit{International Conference on Information Systems Security and Privacy}, 2018, pp. 108--116.
+
+\bibitem{koroniotis2019}
+N. Koroniotis, N. Moustafa, E. Sitnikova et B. Turnbull,
+``Towards the Development of Realistic Botnet Dataset in the Internet of Things for Network Forensic Analytics: Bot-IoT Dataset,''
+\textit{Future Generation Computer Systems}, vol. 100, pp. 779--796, 2019.
+
+\bibitem{breiman1984}
+L. Breiman, J. H. Friedman, R. A. Olshen et C. J. Stone,
+\textit{Classification and Regression Trees}, Wadsworth, 1984.
+
+\bibitem{hochreiter1997}
+S. Hochreiter et J. Schmidhuber,
+``Long Short-Term Memory,''
+\textit{Neural Computation}, vol. 9, no. 8, pp. 1735--1780, 1997. DOI: \url{https://doi.org/10.1162/neco.1997.9.8.1735}.
+
+\bibitem{lecun2015}
+Y. LeCun, Y. Bengio et G. Hinton,
+``Deep Learning,''
+\textit{Nature}, vol. 521, pp. 436--444, 2015. DOI: \url{https://doi.org/10.1038/nature14539}.
+
+\bibitem{ferrag2020}
+M. A. Ferrag, L. Maglaras, S. Moschoyiannis et H. Janicke,
+``Deep Learning for Cyber Security Intrusion Detection: Approaches, Datasets, and Comparative Study,''
+\textit{Journal of Information Security and Applications}, vol. 50, article 102419, 2020.
+
+\bibitem{vinayakumar2019}
+R. Vinayakumar et al.,
+``Deep Learning Approach for Intelligent Intrusion Detection System,''
+\textit{IEEE Access}, vol. 7, pp. 41525--41550, 2019.
+\end{thebibliography}
+
+% =====================================================================
+% ANNEXES
+% =====================================================================
+\appendix
+\chapter{Liste des 46 caractéristiques}
+Les caractéristiques ci-dessous correspondent à l'ordre sauvegardé dans \code{feature\_columns.pkl}. Cet ordre doit être respecté à l'inférence.
+\begin{longtable}{r p{6.2cm} p{6.0cm}}
+\toprule
+\textbf{N°} & \textbf{Nom} & \textbf{Groupe / interprétation indicative}\\\midrule
+\endfirsthead
+\toprule\textbf{N°} & \textbf{Nom} & \textbf{Groupe / interprétation indicative}\\\midrule
+\endhead
+1 & flow\_duration & Durée du flux\\
+2 & Header\_Length & Longueur d'en-tête\\
+3 & Protocol Type & Type de protocole\\
+4 & Duration & Durée / mesure temporelle\\
+5 & Rate & Débit / taux\\
+6 & Srate & Taux d'émission\\
+7 & Drate & Taux de destination\\
+8 & fin\_flag\_number & Indicateur FIN\\
+9 & syn\_flag\_number & Indicateur SYN\\
+10 & rst\_flag\_number & Indicateur RST\\
+11 & psh\_flag\_number & Indicateur PSH\\
+12 & ack\_flag\_number & Indicateur ACK\\
+13 & ece\_flag\_number & Indicateur ECE\\
+14 & cwr\_flag\_number & Indicateur CWR\\
+15 & ack\_count & Compteur ACK\\
+16 & syn\_count & Compteur SYN\\
+17 & fin\_count & Compteur FIN\\
+18 & urg\_count & Compteur URG\\
+19 & rst\_count & Compteur RST\\
+20 & HTTP & Indicateur HTTP\\
+21 & HTTPS & Indicateur HTTPS\\
+22 & DNS & Indicateur DNS\\
+23 & Telnet & Indicateur Telnet\\
+24 & SMTP & Indicateur SMTP\\
+25 & SSH & Indicateur SSH\\
+26 & IRC & Indicateur IRC\\
+27 & TCP & Indicateur TCP\\
+28 & UDP & Indicateur UDP\\
+29 & DHCP & Indicateur DHCP\\
+30 & ARP & Indicateur ARP\\
+31 & ICMP & Indicateur ICMP\\
+32 & IPv & Indicateur IPv\\
+33 & LLC & Indicateur LLC\\
+34 & Tot sum & Somme des tailles\\
+35 & Min & Taille minimale\\
+36 & Max & Taille maximale\\
+37 & AVG & Taille moyenne\\
+38 & Std & Écart-type\\
+39 & Tot size & Taille totale\\
+40 & IAT & Inter-arrival time\\
+41 & Number & Nombre d'observations / paquets\\
+42 & Magnitue & Caractéristique statistique nommée ainsi dans le CSV\\
+43 & Radius & Caractéristique statistique\\
+44 & Covariance & Covariance\\
+45 & Variance & Variance\\
+46 & Weight & Poids / caractéristique agrégée\\
+\bottomrule
+\end{longtable}
+
+\chapter{Les 34 classes de classification}
+La tâche supervisée utilise une classe bénigne et 33 étiquettes d'attaque. L'encodeur sauvegardé attribue les identifiants suivants :
+\begin{longtable}{r p{9.5cm}}
+\toprule\textbf{ID} & \textbf{Étiquette}\\\midrule
+\endfirsthead\toprule\textbf{ID} & \textbf{Étiquette}\\\midrule\endhead
+0 & Backdoor\_Malware\\1 & BenignTraffic\\2 & BrowserHijacking\\3 & CommandInjection\\4 & DDoS-ACK\_Fragmentation\\5 & DDoS-HTTP\_Flood\\6 & DDoS-ICMP\_Flood\\7 & DDoS-ICMP\_Fragmentation\\8 & DDoS-PSHACK\_Flood\\9 & DDoS-RSTFINFlood\\10 & DDoS-SYN\_Flood\\11 & DDoS-SlowLoris\\12 & DDoS-SynonymousIP\_Flood\\13 & DDoS-TCP\_Flood\\14 & DDoS-UDP\_Flood\\15 & DDoS-UDP\_Fragmentation\\16 & DNS\_Spoofing\\17 & DictionaryBruteForce\\18 & DoS-HTTP\_Flood\\19 & DoS-SYN\_Flood\\20 & DoS-TCP\_Flood\\21 & DoS-UDP\_Flood\\22 & MITM-ArpSpoofing\\23 & Mirai-greeth\_flood\\24 & Mirai-greip\_flood\\25 & Mirai-udpplain\\26 & Recon-HostDiscovery\\27 & Recon-OSScan\\28 & Recon-PingSweep\\29 & Recon-PortScan\\30 & SqlInjection\\31 & Uploading\_Attack\\32 & VulnerabilityScan\\33 & XSS\\
+\bottomrule
+\end{longtable}
+
+\chapter{Artefacts produits et organisation des résultats}
+\begin{longtable}{p{6.4cm}p{7.0cm}}
+\toprule\textbf{Artefact} & \textbf{Utilité}\\\midrule
+\endfirsthead\toprule\textbf{Artefact} & \textbf{Utilité}\\\midrule\endhead
+\code{cnn\_test\_metrics.json} & Métriques globales du CNN sur le test.\\
+\code{cnn\_test\_classification\_report.csv} & Précision, rappel, F1 et support par classe pour CNN.\\
+\code{cnn\_test\_confusion\_matrix.png} & Matrice de confusion du CNN.\\
+\code{cnn\_training\_curves.png} & Courbes d'entraînement CNN.\\
+\code{lstm\_experiment\_summary.json} & Configuration et métriques du LSTM.\\
+\code{lstm\_test\_classification\_report.csv} & Rapport de classification LSTM par classe.\\
+\code{lstm\_test\_confusion\_matrix.png} & Matrice de confusion du LSTM.\\
+\code{lstm\_training\_curves.png} & Courbes d'entraînement LSTM.\\
+\code{dt\_metrics.json} & Hyperparamètres, structure et métriques de l'arbre.\\
+\code{dt\_test\_classification\_report.csv} & Rapport de classification Decision Tree par classe.\\
+\code{dt\_test\_confusion\_matrix.png} & Matrice de confusion de l'arbre.\\
+\code{dt\_depth\_results.csv} et \code{dt\_depth\_curve.png} & Résultats de sélection de la profondeur.\\
+\code{dt\_feature\_importance.csv} et PNG & Importance des caractéristiques.\\
+\code{dt\_tree\_rules.txt} & Règles explicites de l'arbre.\\
+\code{multiclass\_model\_comparison.csv} & Comparaison multiclasse des trois modèles.\\
+\code{binary\_model\_comparison.csv} & Comparaison binaire post-hoc.\\
+\code{inference\_time\_comparison.csv} & Temps d'inférence comparés.\\
+\code{lstm\_ablation\_feature\_order.json} & Résultats de la permutation des caractéristiques.\\
+\code{model\_comparison\_summary.json} & Synthèse structurée des résultats comparatifs.\\
+\bottomrule
+\end{longtable}
+
+\chapter{Environnement logiciel}
+Les éléments d'environnement consignés pour l'expérimentation sont présentés ci-dessous. Les temps et performances doivent être interprétés dans le contexte de cette configuration.
+\begin{table}[H]
+\centering
+\caption{Environnement logiciel de l'expérimentation.}
+\begin{tabular}{ll}
+\toprule\textbf{Composant} & \textbf{Version / configuration}\\\midrule
+Système & Windows natif\\
+Python & 3.13.7\\
+TensorFlow & 2.22.0\\
+Keras & 3.16.0\\
+NumPy & 2.5.5\\
+pandas & 3.1.2\\
+scikit-learn & 1.10.0\\
+imbalanced-learn & 0.14.2 (présent dans l'environnement, non utilisé par le pipeline final)\\
+matplotlib & 3.11.2\\
+seaborn & 0.13.2\\
+joblib & 1.6.0\\
+GPU TensorFlow & Aucun périphérique GPU détecté en environnement Windows natif\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{Questions que le lecteur peut poser}
+\begin{description}[style=nextline,leftmargin=0.4cm]
+\item[Pourquoi avoir gardé un jeu de test aussi grand ?] Pour évaluer les modèles sur une base indépendante et conserver une représentation plus complète de la distribution des classes. Le traitement est effectué par blocs lorsque nécessaire.
+\item[Pourquoi ne pas avoir équilibré validation et test ?] Ces ensembles doivent conserver une distribution représentative de l'évaluation. Le rééchantillonnage est réservé au train.
+\item[Pourquoi ne pas utiliser uniquement l'accuracy ?] Parce qu'une classe majoritaire peut dominer cette mesure. Le F1 macro révèle mieux les difficultés sur les classes minoritaires.
+\item[Pourquoi le Decision Tree a-t-il été choisi à profondeur 20 ?] Parce que cette profondeur a obtenu le meilleur F1 macro sur validation parmi les profondeurs explorées.
+\item[Le résultat binaire signifie-t-il qu'un modèle binaire a été entraîné ?] Non. Les prédictions multiclasse ont été regroupées après coup en Benign et Attack.
+\item[Le LSTM a-t-il appris le comportement temporel du réseau ?] Pas au sens strict. Les entrées étaient les 46 colonnes tabulaires transformées en pseudo-séquence.
+\item[Le projet peut-il bloquer automatiquement une attaque ?] Les résultats décrivent une classification et une alerte. Le blocage automatique nécessite une couche IPS et une validation opérationnelle supplémentaires.
+\item[Pourquoi les performances sont-elles faibles sur Uploading\_Attack ?] La classe est extrêmement rare et la précision obtenue par l'arbre est très faible malgré un rappel élevé ; cela traduit de nombreuses fausses prédictions de cette classe.
+\end{description}
+
+\end{document}
